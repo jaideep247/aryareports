@@ -1,3 +1,4 @@
+<?xml version="1.0" encoding="UTF-8" ?>
 <mvc:View
     controllerName="aryasalesregister.controller.salesregister"
     xmlns:mvc="sap.ui.core.mvc"
@@ -129,52 +130,126 @@
                                 containerQuery="true"
                                 class="sapUiSmallMargin"
                             >
+                                <!-- Date Selection Type -->
                                 <VBox class="enterpriseFilterItem">
                                     <Label
-                                        text="Date Range"
+                                        text="Date Selection Mode"
+                                        required="true"
+                                        design="Bold"
+                                    />
+                                    <SegmentedButton
+                                        selectedKey="{filterData>/dateSelectionType}"
+                                        width="100%"
+                                        selectionChange="onDateSelectionTypeChange"
+                                    >
+                                        <items>
+                                            <SegmentedButtonItem
+                                                text="Date Range"
+                                                key="range"
+                                            />
+                                            <SegmentedButtonItem
+                                                text="Single Date"
+                                                key="single"
+                                            />
+                                        </items>
+                                    </SegmentedButton>
+                                </VBox>
+
+                                <!-- Date Range -->
+                                <VBox
+                                    class="enterpriseFilterItem"
+                                    visible="{= ${filterData>/dateSelectionType} === 'range'}"
+                                >
+                                    <Label
+                                        text="Date Range - Creation Date (From - To)"
                                         required="true"
                                         design="Bold"
                                     />
                                     <DateRangeSelection
                                         id="dateRangeFilter"
-                                        from="{filterData>/fromDate}"
-                                        to="{filterData>/toDate}"
-                                        class="enterpriseInput"
-                                        valueState="{= ${filterData>/fromDate} &amp;&amp; ${filterData>/toDate} ? 'None' : 'Error'}"
-                                        valueStateText="Date range is mandatory"
-                                        displayFormat="medium"
+                                        width="100%"
+                                        displayFormat="dd-MMM-yyyy"
                                         placeholder="Select date range..."
-                                    />
-                                    <Text
-                                        text="⚠️ Required: Select date range or use Quick Periods"
-                                        class="sapUiSmallText"
-                                        visible="{= !${filterData>/fromDate} || !${filterData>/toDate}}"
+                                        change="onDateRangeChange"
                                     />
                                 </VBox>
 
+                                <!-- Single Date -->
+                                <VBox
+                                    class="enterpriseFilterItem"
+                                    visible="{= ${filterData>/dateSelectionType} === 'single'}"
+                                >
+                                    <Label
+                                        text="Select Creation Date"
+                                        required="true"
+                                        design="Bold"
+                                    />
+                                    <DatePicker
+                                        id="singleDateFilter"
+                                        width="100%"
+                                        displayFormat="dd-MMM-yyyy"
+                                        placeholder="Select a date..."
+                                        change="onSingleDateChange"
+                                    />
+                                </VBox>
+
+                                <!-- Billing Document -->
                                 <VBox class="enterpriseFilterItem">
                                     <Label text="Billing Document" />
                                     <Input
                                         value="{filterData>/billingDocument}"
                                         placeholder="Enter billing document..."
-                                        class="enterpriseInput"
+                                        width="100%"
                                     />
                                 </VBox>
 
+                                <!-- Sales Order -->
                                 <VBox class="enterpriseFilterItem">
                                     <Label text="Sales Order" />
                                     <Input
                                         value="{filterData>/salesOrder}"
                                         placeholder="Enter sales order..."
-                                        class="enterpriseInput"
+                                        width="100%"
                                     />
                                 </VBox>
 
+                                <!-- Company Code -->
+                                <VBox class="enterpriseFilterItem">
+                                    <Label text="Company Code" />
+                                    <ComboBox
+                                        selectedKey="{filterData>/companyCode}"
+                                        placeholder="Select company code..."
+                                        width="100%"
+                                    >
+                                        <core:Item
+                                            key=""
+                                            text="All Companies"
+                                        />
+                                        <core:Item
+                                            key="1000"
+                                            text="1000"
+                                        />
+                                        <core:Item
+                                            key="2000"
+                                            text="2000"
+                                        />
+                                        <core:Item
+                                            key="3000"
+                                            text="3000"
+                                        />
+                                        <core:Item
+                                            key="4000"
+                                            text="4000"
+                                        />
+                                    </ComboBox>
+                                </VBox>
+
+                                <!-- Document Type -->
                                 <VBox class="enterpriseFilterItem">
                                     <Label text="Document Type" />
                                     <ComboBox
                                         selectedKey="{filterData>/billingDocumentType}"
-                                        class="enterpriseInput"
+                                        width="100%"
                                     >
                                         <core:Item
                                             key=""
@@ -195,53 +270,140 @@
                                     </ComboBox>
                                 </VBox>
 
+                                <!-- Quick Periods -->
                                 <VBox class="enterpriseFilterItem">
-                                    <Label text="Quick Periods" />
-                                    <HBox wrap="Wrap">
+                                    <Label
+                                        text="Quick Periods"
+                                        design="Bold"
+                                    />
+                                    <HBox
+                                        wrap="Wrap"
+                                        class="sapUiTinyMarginTop"
+                                    >
+                                        <Button
+                                            text="Today"
+                                            type="Ghost"
+                                            press="onQuickFilterToday"
+                                            class="sapUiTinyMarginEnd sapUiTinyMarginBottom"
+                                            icon="sap-icon://time-entry-request"
+                                        />
+                                        <Button
+                                            text="Yesterday"
+                                            type="Ghost"
+                                            press="onQuickFilterYesterday"
+                                            class="sapUiTinyMarginEnd sapUiTinyMarginBottom"
+                                            icon="sap-icon://past"
+                                        />
+                                        <Button
+                                            text="Last 7 Days"
+                                            type="Ghost"
+                                            press="onQuickFilterLast7Days"
+                                            class="sapUiTinyMarginEnd sapUiTinyMarginBottom"
+                                            icon="sap-icon://calendar"
+                                        />
+                                        <Button
+                                            text="Last 30 Days"
+                                            type="Ghost"
+                                            press="onQuickFilterLast30Days"
+                                            class="sapUiTinyMarginEnd sapUiTinyMarginBottom"
+                                            icon="sap-icon://calendar"
+                                        />
+                                        <Button
+                                            text="Last 90 Days"
+                                            type="Ghost"
+                                            press="onQuickFilterLast90Days"
+                                            class="sapUiTinyMarginEnd sapUiTinyMarginBottom"
+                                            icon="sap-icon://calendar"
+                                        />
+                                        <Button
+                                            text="This Week"
+                                            type="Ghost"
+                                            press="onQuickFilterThisWeek"
+                                            class="sapUiTinyMarginEnd sapUiTinyMarginBottom"
+                                            icon="sap-icon://calendar-week"
+                                        />
                                         <Button
                                             text="Current Month"
                                             type="Ghost"
                                             press="onQuickFilterCurrentMonth"
                                             class="sapUiTinyMarginEnd sapUiTinyMarginBottom"
-                                        />
-                                        <Button
-                                            text="Current Quarter"
-                                            type="Ghost"
-                                            press="onQuickFilterCurrentQuarter"
-                                            class="sapUiTinyMarginEnd sapUiTinyMarginBottom"
-                                        />
-                                        <Button
-                                            text="Current Year"
-                                            type="Ghost"
-                                            press="onQuickFilterCurrentYear"
-                                            class="sapUiTinyMarginEnd sapUiTinyMarginBottom"
+                                            icon="sap-icon://calendar"
                                         />
                                         <Button
                                             text="Last Month"
                                             type="Ghost"
                                             press="onQuickFilterLastMonth"
                                             class="sapUiTinyMarginEnd sapUiTinyMarginBottom"
+                                            icon="sap-icon://calendar"
+                                        />
+                                        <Button
+                                            text="Current Quarter"
+                                            type="Ghost"
+                                            press="onQuickFilterCurrentQuarter"
+                                            class="sapUiTinyMarginEnd sapUiTinyMarginBottom"
+                                            icon="sap-icon://calendar-quarter"
+                                        />
+                                        <Button
+                                            text="Current Year"
+                                            type="Ghost"
+                                            press="onQuickFilterCurrentYear"
+                                            class="sapUiTinyMarginEnd sapUiTinyMarginBottom"
+                                            icon="sap-icon://calendar-year"
                                         />
                                     </HBox>
                                 </VBox>
 
+                                <!-- Action Buttons -->
                                 <VBox class="enterpriseFilterItem">
-                                    <Label text="Actions" />
-                                    <HBox>
+                                    <Label
+                                        text="Actions"
+                                        design="Bold"
+                                    />
+                                    <VBox class="sapUiTinyMarginTop">
                                         <Button
                                             text="Load Data"
                                             type="Emphasized"
                                             press="onLoadData"
                                             icon="sap-icon://database"
-                                            class="sapUiTinyMarginEnd"
-                                        />
-                                        <Button
-                                            text="Clear"
-                                            type="Transparent"
-                                            press="onClearFilters"
-                                            icon="sap-icon://clear-all"
-                                        />
-                                    </HBox>
+                                            width="100%"
+                                            class="sapUiTinyMarginBottom"
+                                        >
+                                            <layoutData>
+                                                <FlexItemData
+                                                    minHeight="4rem"
+                                                />
+                                            </layoutData>
+                                        </Button>
+                                        <HBox>
+                                            <Button
+                                                text="Clear Dates"
+                                                type="Transparent"
+                                                press="onClearDateFilters"
+                                                icon="sap-icon://clear-filter"
+                                                width="100%"
+                                                class="sapUiTinyMarginEnd"
+                                            >
+                                                <layoutData>
+                                                    <FlexItemData
+                                                        minHeight="4rem"
+                                                    />
+                                                </layoutData>
+                                            </Button>
+                                            <Button
+                                                text="Clear All"
+                                                type="Reject"
+                                                press="onClearFilters"
+                                                icon="sap-icon://clear-all"
+                                                width="100%"
+                                            >
+                                                <layoutData>
+                                                    <FlexItemData
+                                                        minHeight="4rem"
+                                                    />
+                                                </layoutData>
+                                            </Button>
+                                        </HBox>
+                                    </VBox>
                                 </VBox>
                             </layout:Grid>
                         </content>
@@ -274,21 +436,19 @@
                         height="100%"
                     >
                         <OverflowToolbar class="enterpriseTableHeader">
-                            <Title />
-
+                            <Title
+                                text="Sales Register Data"
+                                level="H3"
+                            />
                             <ToolbarSpacer />
-
-                            <!-- ✅ LOAD NEXT BUTTON AT THE TOP -->
                             <Button
                                 visible="{pagination>/hasMore}"
-                                text="{= 'Load Next ' + ${pagination>/pageSize} + 
-                ' Records (Total: ' + ${pagination>/totalRecords} + ')' }"
+                                text="{= 'Load Next ' + ${pagination>/pageSize} }"
                                 icon="sap-icon://add"
                                 type="Ghost"
                                 press="onLoadMoreData"
                                 class="sapUiTinyMarginEnd"
                             />
-
                             <SearchField
                                 width="300px"
                                 placeholder="Search..."
@@ -315,45 +475,42 @@
                             threshold="50"
                         >
                             <table:columns>
+                                <!-- 1. Invoice Date -->
                                 <table:Column
-                                    id="actionsCol"
-                                    width="8rem"
-                                    hAlign="Center"
-                                    resizable="false"
+                                    id="invoiceDateCol"
+                                    width="11rem"
+                                    sortProperty="BillingDocumentDate"
+                                    visible="true"
                                 >
-                                    <Label text="Actions" />
+                                    <Label text="Invoice Date" />
                                     <table:template>
-                                        <Button
-                                            icon="sap-icon://detail-view"
-                                            text="Details"
-                                            type="Emphasized"
-                                            press="onViewRowDetails"
-                                            class="enterpriseDetailsBtn"
+                                        <Text
+                                            text="{path: 'salesData>BillingDocumentDate', formatter: '.formatDate'}"
                                         />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 2. Arya DTR Invoice No. -->
                                 <table:Column
                                     id="aryaDTRCol"
                                     width="12rem"
-                                    sortProperty="ZXT2"
+                                    sortProperty="AssignmentReference"
                                     visible="true"
                                 >
-                                    <!-- Changed from false -->
-                                    <Label text="Arya DTR Invoice No." />
+                                    <Label text="Arya DTR Invoice" />
                                     <table:template>
-                                        <Text
-                                            text="{salesData>PurchaseOrderByCustomer}"
-                                        />
+                                        <Text text="{salesData>AssignmentReference}" />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 3. SAP Invoice No. -->
                                 <table:Column
                                     id="sapInvoiceCol"
-                                    width="10rem"
+                                    width="11rem"
                                     sortProperty="BillingDocument"
+                                    visible="true"
                                 >
-                                    <Label text="SAP Invoice No." />
+                                    <Label text="SAP Invoice" />
                                     <table:template>
                                         <Link
                                             text="{salesData>BillingDocument}"
@@ -362,102 +519,92 @@
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 4. Contract ID/Trade ID -->
                                 <table:Column
                                     id="contractIdCol"
                                     width="12rem"
                                     sortProperty="ZXT4"
+                                    visible="true"
                                 >
-                                    <Label text="Contract ID/Trade ID" />
+                                    <Label text="Contract ID" />
                                     <table:template>
                                         <Text text="{salesData>ZXT4}" />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 5. Customer Name (Sold To) -->
                                 <table:Column
                                     id="customerInfoCol"
-                                    width="16rem"
+                                    width="20rem"
                                     sortProperty="CustomerDisplay"
+                                    visible="true"
                                 >
-                                    <Label text="Customer Name(sold to)" />
+                                    <Label text="Customer Name (Sold To)" />
                                     <table:template>
-                                        <VBox>
-                                            <Text
-                                                text="{salesData>CustomerDisplay}"
-                                                class="sapUiTinyMarginBottom sapUiLargeText"
-                                            />                                        
-                                        </VBox>
+                                        <Text text="{salesData>CustomerDisplay}" />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 6. Customer State -->
                                 <table:Column
                                     id="customerStateCol"
-                                    width="8rem"
+                                    width="12rem"
                                     sortProperty="CustomerState"
+                                    visible="true"
                                 >
                                     <Label text="Customer State" />
                                     <table:template>
-                                        <ObjectStatus
-                                            text="{salesData>CustomerState}"
-                                            state="Information"
-                                        />
+                                        <Text text="{salesData>CustomerState}" />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 7. Customer Name (Ship To) -->
                                 <table:Column
                                     id="shipToCol"
-                                    width="16rem"
-                                    sortProperty="ShipToParty"
-                                    visible="false"
+                                    width="20rem"
+                                    sortProperty="ShipToDisplay"
+                                    visible="true"
                                 >
-                                    <Label text="Customer Name(ship to)" />
+                                    <Label text="Customer Name (Ship To)" />
                                     <table:template>
-                                        <VBox>
-                                            <Text
-                                                text="{salesData>ShipToDisplay}"
-                                                class="sapUiTinyMarginBottom"
-                                            />
-                                            <Text
-                                                text="{salesData>ShipToParty}"
-                                                class="sapUiSmallText"
-                                            />
-                                        </VBox>
+                                        <Text text="{salesData>ShipToDisplay}" />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 8. Customer GSTIN -->
                                 <table:Column
                                     id="customerGSTINCol"
-                                    width="12rem"
+                                    width="15rem"
                                     sortProperty="CustomerGSTIN"
-                                    visible="false"
+                                    visible="true"
                                 >
                                     <Label text="Customer GSTIN" />
                                     <table:template>
-                                        <Text
-                                            text="{salesData>CustomerGSTIN}"
-                                        />
+                                        <Text text="{salesData>CustomerGSTIN}" />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 9. Terms of Payment -->
                                 <table:Column
                                     id="paymentTermsCol"
-                                    width="10rem"
+                                    width="12rem"
                                     sortProperty="CustomerPaymentTerms"
-                                    visible="false"
+                                    visible="true"
                                 >
                                     <Label text="Terms of Payment" />
                                     <table:template>
-                                        <Text
-                                            text="{salesData>CustomerPaymentTerms}"
-                                        />
+                                        <Text text="{salesData>CustomerPaymentTerms}" />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 10. Sales Order No. -->
                                 <table:Column
                                     id="salesOrderCol"
-                                    width="10rem"
+                                    width="11rem"
                                     sortProperty="SalesDocument"
+                                    visible="true"
                                 >
-                                    <Label text="Sale order No." />
+                                    <Label text="Sales Order" />
                                     <table:template>
                                         <Link
                                             text="{salesData>SalesDocument}"
@@ -466,11 +613,12 @@
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 11. Due Date -->
                                 <table:Column
                                     id="dueDateCol"
-                                    width="9rem"
+                                    width="11rem"
                                     sortProperty="NetDueDate"
-                                    visible="false"
+                                    visible="true"
                                 >
                                     <Label text="Due Date" />
                                     <table:template>
@@ -480,11 +628,12 @@
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 12. Plant -->
                                 <table:Column
                                     id="plantCol"
-                                    width="10rem"
+                                    width="8rem"
                                     sortProperty="Plant"
-                                    visible="false"
+                                    visible="true"
                                 >
                                     <Label text="Plant" />
                                     <table:template>
@@ -492,42 +641,28 @@
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 13. Invoice Type -->
                                 <table:Column
                                     id="invoiceTypeCol"
                                     width="10rem"
                                     sortProperty="BillingDocumentType"
-                                    visible="false"
+                                    visible="true"
                                 >
                                     <Label text="Invoice Type" />
                                     <table:template>
-                                        <Text
+                                        <ObjectStatus
                                             text="{salesData>BillingDocumentType}"
-                                        />
-                                    </table:template>
-                                </table:Column>
-                                <table:Column
-                                    id="salesDivisionCol"
-                                    width="12rem"
-                                    sortProperty="Division"
-                                    visible="false"
-                                >
-                                    <Label
-                                        text="Sales Divison/Distribution Channel"
-                                    />
-                                    <table:template>
-                                        <Text
-                                            text="{= ${salesData>Division} &amp;&amp; ${salesData>DistributionChannel}
-                    ? ${salesData>Division} + ' / ' + ${salesData>DistributionChannel}
-                    : (${salesData>Division} || ${salesData>DistributionChannel} || '') }"
+                                            state="{path: 'salesData>BillingDocumentType', formatter: '.formatDocTypeState'}"
                                         />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 14. Tax Code -->
                                 <table:Column
                                     id="taxCodeCol"
-                                    width="8rem"
+                                    width="9rem"
                                     sortProperty="TaxCode"
-                                    visible="false"
+                                    visible="true"
                                 >
                                     <Label text="Tax Code" />
                                     <table:template>
@@ -535,86 +670,103 @@
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 15. Customer Code -->
+                                <table:Column
+                                    id="customerCodeCol"
+                                    width="12rem"
+                                    sortProperty="CustomerNumber"
+                                    visible="true"
+                                >
+                                    <Label text="Customer Code" />
+                                    <table:template>
+                                        <Text text="{salesData>CustomerNumber}" />
+                                    </table:template>
+                                </table:Column>
+
+                                <!-- 16. Head Office Code -->
                                 <table:Column
                                     id="headOfficeCol"
-                                    width="10rem"
+                                    width="12rem"
                                     sortProperty="CustomerHeadOffice"
-                                    visible="false"
+                                    visible="true"
                                 >
-                                    <Label text="Head Office Code" />
+                                    <Label text="Head Office" />
                                     <table:template>
-                                        <Text
-                                            text="{salesData>CustomerHeadOffice}"
-                                        />
+                                        <Text text="{salesData>CustomerHeadOffice}" />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 17. Customer Group 1 -->
                                 <table:Column
                                     id="custGroup1Col"
+                                    width="12rem"
+                                    sortProperty="CustomerGroup1"
                                     visible="true"
                                 >
-                                    <!-- Changed from false -->
                                     <Label text="Customer Group 1" />
                                     <table:template>
-                                        <Text
-                                            text="{salesData>CustomerGroup1}"
-                                        />
+                                        <Text text="{salesData>CustomerGroup1}" />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 18. Customer Group 2 -->
                                 <table:Column
                                     id="custGroup2Col"
+                                    width="12rem"
+                                    sortProperty="CustomerGroup2"
                                     visible="true"
                                 >
-                                    <!-- Changed from false -->
                                     <Label text="Customer Group 2" />
                                     <table:template>
-                                        <Text
-                                            text="{salesData>CustomerGroup2}"
-                                        />
-                                    </table:template>
-                                </table:Column>
-                                <table:Column
-                                    id="custGroup3Col"
-                                    visible="true"
-                                >
-                                    <!-- Changed from false -->
-                                    <Label text="Customer Group 3" />
-                                    <table:template>
-                                        <Text
-                                            text="{salesData>CustomerGroup3}"
-                                        />
-                                    </table:template>
-                                </table:Column>
-                                <table:Column
-                                    id="custGroup4Col"
-                                    visible="true"
-                                >
-                                    <!-- Changed from false -->
-                                    <Label text="Customer Group 4" />
-                                    <table:template>
-                                        <Text
-                                            text="{salesData>CustomerGroup4}"
-                                        />
-                                    </table:template>
-                                </table:Column>
-                                <table:Column
-                                    id="custGroup5Col"
-                                    visible="true"
-                                >
-                                    <!-- Changed from false -->
-                                    <Label text="Customer Group 5" />
-                                    <table:template>
-                                        <Text
-                                            text="{salesData>CustomerGroup5}"
-                                        />
+                                        <Text text="{salesData>CustomerGroup2}" />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 19. Customer Group 3 -->
+                                <table:Column
+                                    id="custGroup3Col"
+                                    width="12rem"
+                                    sortProperty="CustomerGroup3"
+                                    visible="true"
+                                >
+                                    <Label text="Customer Group 3" />
+                                    <table:template>
+                                        <Text text="{salesData>CustomerGroup3}" />
+                                    </table:template>
+                                </table:Column>
+
+                                <!-- 20. Customer Group 4 -->
+                                <table:Column
+                                    id="custGroup4Col"
+                                    width="12rem"
+                                    sortProperty="CustomerGroup4"
+                                    visible="true"
+                                >
+                                    <Label text="Customer Group 4" />
+                                    <table:template>
+                                        <Text text="{salesData>CustomerGroup4}" />
+                                    </table:template>
+                                </table:Column>
+
+                                <!-- 21. Customer Group 5 -->
+                                <table:Column
+                                    id="custGroup5Col"
+                                    width="12rem"
+                                    sortProperty="CustomerGroup5"
+                                    visible="true"
+                                >
+                                    <Label text="Customer Group 5" />
+                                    <table:template>
+                                        <Text text="{salesData>CustomerGroup5}" />
+                                    </table:template>
+                                </table:Column>
+
+                                <!-- 22. Customer Type -->
                                 <table:Column
                                     id="customerTypeCol"
-                                    width="8rem"
+                                    width="10rem"
                                     sortProperty="CustomerType"
+                                    visible="true"
                                 >
                                     <Label text="Customer Type" />
                                     <table:template>
@@ -622,48 +774,51 @@
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 23. Invoice Raised for Month -->
                                 <table:Column
-                                    id="invoiceMonthCol"
+                                    id="billingDurationCol"
+                                    width="15rem"
+                                    sortProperty="ZXT5"
+                                    visible="true"
+                                >
+                                    <Label text="Invoice Raised for Month" />
+                                    <table:template>
+                                        <Text text="{salesData>ZXT5}" />
+                                    </table:template>
+                                </table:Column>
+
+                                <!-- 24. Sales Division -->
+                                <table:Column
+                                    id="salesDivisionCol"
                                     width="10rem"
-                                    sortProperty="BillingDocumentDate"
+                                    sortProperty="Division"
+                                    visible="true"
                                 >
-                                    <Label
-                                        text="Invoice Raised for the Month"
-                                    />
+                                    <Label text="Sales Division" />
                                     <table:template>
-                                        <Text
-                                            text="{path: 'salesData>BillingDocumentDate', formatter: '.formatInvoiceMonth'}"
-                                        />
+                                        <Text text="{salesData>Division}" />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 24. Distribution Channel -->
                                 <table:Column
-                                    id="materialCodeCol"
-                                    width="10rem"
-                                    sortProperty="Product"
+                                    id="distChannelCol"
+                                    width="12rem"
+                                    sortProperty="DistributionChannel"
+                                    visible="true"
                                 >
-                                    <Label text="Material Code" />
+                                    <Label text="Distribution Channel" />
                                     <table:template>
-                                        <Text text="{salesData>Product}" />
+                                        <Text text="{salesData>DistributionChannel}" />
                                     </table:template>
                                 </table:Column>
 
-                                <table:Column
-                                    id="materialDescCol"
-                                    width="16rem"
-                                    sortProperty="ProductName"
-                                >
-                                    <Label text="Material Description" />
-                                    <table:template>
-                                        <Text text="{salesData>ProductName}" />
-                                    </table:template>
-                                </table:Column>
-
+                                <!-- 25. GL Code -->
                                 <table:Column
                                     id="glCodeCol"
-                                    width="10rem"
+                                    width="11rem"
                                     sortProperty="GLAccount"
-                                    visible="false"
+                                    visible="true"
                                 >
                                     <Label text="GL Code" />
                                     <table:template>
@@ -671,11 +826,12 @@
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 26. SAC/HSN Code -->
                                 <table:Column
-                                    id="hsnCol"
-                                    width="8rem"
+                                    id="controlCodeCol"
+                                    width="12rem"
                                     sortProperty="SAC_HSN"
-                                    visible="false"
+                                    visible="true"
                                 >
                                     <Label text="SAC/HSN Code" />
                                     <table:template>
@@ -683,165 +839,178 @@
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 27. Material Code -->
+                                <table:Column
+                                    id="materialCodeCol"
+                                    width="12rem"
+                                    sortProperty="Product"
+                                    visible="true"
+                                >
+                                    <Label text="Material Code" />
+                                    <table:template>
+                                        <Text text="{salesData>Product}" />
+                                    </table:template>
+                                </table:Column>
+
+                                <!-- 28. Material Description -->
+                                <table:Column
+                                    id="materialDescCol"
+                                    width="20rem"
+                                    sortProperty="ProductName"
+                                    visible="true"
+                                >
+                                    <Label text="Material Description" />
+                                    <table:template>
+                                        <Text text="{salesData>ProductName}" />
+                                    </table:template>
+                                </table:Column>
+
+                                <!-- 29. PAN No. -->
                                 <table:Column
                                     id="panCol"
-                                    width="10rem"
+                                    width="13rem"
                                     sortProperty="PAN"
-                                    visible="false"
+                                    visible="true"
                                 >
-                                    <Label text="PAN No." />
+                                    <Label text="PAN" />
                                     <table:template>
                                         <Text text="{salesData>PAN}" />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 30. Taxable Amount -->
                                 <table:Column
-                                    id="tanCol"
-                                    width="10rem"
-                                    sortProperty="TAN"
-                                    visible="false"
-                                >
-                                    <Label text="TAN No." />
-                                    <table:template>
-                                        <Text text="{salesData>TAN}" />
-                                    </table:template>
-                                </table:Column>
-
-                                <table:Column
-                                    id="financialsCol"
-                                    width="12rem"
+                                    id="taxableAmountCol"
+                                    width="13rem"
                                     sortProperty="TotalNetAmount"
+                                    visible="true"
                                     hAlign="End"
                                 >
                                     <Label text="Taxable Amount" />
                                     <table:template>
-                                        <ObjectNumber
-                                            number="{path: 'salesData>TotalNetAmount', formatter: '.formatNumber'}"
-                                            unit="{salesData>TransactionCurrency}"
-                                            state="{= ${salesData>TotalNetAmount} > 0 ? 'Information' : 'Warning'}"
+                                        <Text
+                                            text="{path: 'salesData>TotalNetAmount', formatter: '.formatNumber'}"
                                         />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 31. Discount -->
                                 <table:Column
                                     id="discountCol"
-                                    width="8rem"
-                                    hAlign="End"
+                                    width="11rem"
                                     sortProperty="DRV1"
-                                    visible="false"
+                                    visible="true"
+                                    hAlign="End"
                                 >
                                     <Label text="Discount" />
                                     <table:template>
-                                        <ObjectNumber
-                                            number="{path: 'salesData>DRV1', formatter: '.formatNumber'}"
-                                            unit="{salesData>TransactionCurrency}"
-                                            state="{path: 'salesData>DRV1', formatter: '.formatAmountState'}"
+                                        <Text
+                                            text="{path: 'salesData>DRV1', formatter: '.formatNumber'}"
                                         />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 32. Additional Charges -->
                                 <table:Column
                                     id="addChargesCol"
-                                    width="8rem"
-                                    hAlign="End"
+                                    width="13rem"
                                     sortProperty="ZDV2"
-                                    visible="false"
+                                    visible="true"
+                                    hAlign="End"
                                 >
                                     <Label text="Additional Charges" />
                                     <table:template>
-                                        <ObjectNumber
-                                            number="{path: 'salesData>ZDV2', formatter: '.formatNumber'}"
-                                            unit="{salesData>TransactionCurrency}"
-                                            state="{path: 'salesData>ZDV2', formatter: '.formatAmountState'}"
+                                        <Text
+                                            text="{path: 'salesData>ZDV2', formatter: '.formatNumber'}"
                                         />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 33. IGST -->
                                 <table:Column
                                     id="igstCol"
-                                    width="8rem"
-                                    hAlign="End"
+                                    width="11rem"
                                     sortProperty="JOIG"
-                                    visible="false"
+                                    visible="true"
+                                    hAlign="End"
                                 >
                                     <Label text="IGST" />
                                     <table:template>
-                                        <ObjectNumber
-                                            number="{path: 'salesData>JOIG', formatter: '.formatNumber'}"
-                                            unit="{salesData>TransactionCurrency}"
-                                            state="{path: 'salesData>JOIG', formatter: '.formatAmountState'}"
+                                        <Text
+                                            text="{path: 'salesData>JOIG', formatter: '.formatNumber'}"
                                         />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 34. CGST -->
                                 <table:Column
                                     id="cgstCol"
-                                    width="8rem"
-                                    hAlign="End"
+                                    width="11rem"
                                     sortProperty="JOCG"
-                                    visible="false"
+                                    visible="true"
+                                    hAlign="End"
                                 >
                                     <Label text="CGST" />
                                     <table:template>
-                                        <ObjectNumber
-                                            number="{path: 'salesData>JOCG', formatter: '.formatNumber'}"
-                                            unit="{salesData>TransactionCurrency}"
-                                            state="{path: 'salesData>JOCG', formatter: '.formatAmountState'}"
+                                        <Text
+                                            text="{path: 'salesData>JOCG', formatter: '.formatNumber'}"
                                         />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 35. SGST -->
                                 <table:Column
                                     id="sgstCol"
-                                    width="8rem"
-                                    hAlign="End"
+                                    width="11rem"
                                     sortProperty="JOSG"
-                                    visible="false"
+                                    visible="true"
+                                    hAlign="End"
                                 >
                                     <Label text="SGST" />
                                     <table:template>
-                                        <ObjectNumber
-                                            number="{path: 'salesData>JOSG', formatter: '.formatNumber'}"
-                                            unit="{salesData>TransactionCurrency}"
-                                            state="{path: 'salesData>JOSG', formatter: '.formatAmountState'}"
+                                        <Text
+                                            text="{path: 'salesData>JOSG', formatter: '.formatNumber'}"
                                         />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 36. Invoice Amount -->
                                 <table:Column
                                     id="invoiceAmountCol"
-                                    width="12rem"
+                                    width="13rem"
                                     sortProperty="InvoiceAmount"
+                                    visible="true"
                                     hAlign="End"
                                 >
                                     <Label text="Invoice Amount" />
                                     <table:template>
                                         <ObjectNumber
                                             number="{path: 'salesData>InvoiceAmount', formatter: '.formatNumber'}"
-                                            unit="{salesData>TransactionCurrency}"
-                                            state="Success"
-                                            emphasized="true"
+                                            unit="INR"
+                                            state="{path: 'salesData>InvoiceAmount', formatter: '.formatAmountState'}"
                                         />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 37. Profit Centre -->
                                 <table:Column
                                     id="profitCenterCol"
-                                    width="10rem"
+                                    width="12rem"
                                     sortProperty="ProfitCenter"
-                                    visible="false"
+                                    visible="true"
                                 >
-                                    <Label text="Profit Centre" />
+                                    <Label text="Profit Center" />
                                     <table:template>
                                         <Text text="{salesData>ProfitCenter}" />
                                     </table:template>
                                 </table:Column>
 
-                                <!-- Warehouse Code - ZXT1 -->
+                                <!-- 38. Warehouse Code -->
                                 <table:Column
                                     id="warehouseCodeCol"
-                                    width="10rem"
+                                    width="13rem"
                                     sortProperty="ZXT1"
+                                    visible="true"
                                 >
                                     <Label text="Warehouse Code" />
                                     <table:template>
@@ -849,164 +1018,174 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- Warehouse Name - ZXT3 (separate column) -->
+                                <!-- 39. Warehouse State -->
                                 <table:Column
-                                    id="warehouseNameCol"
-                                    width="12rem"
-                                    sortProperty="ZXT3"
+                                    id="warehouseStateCol"
+                                    width="13rem"
+                                    sortProperty="ZXT2"
+                                    visible="true"
                                 >
-                                    <Label text="Warehouse Name" />
+                                    <Label text="Warehouse State" />
+                                    <table:template>
+                                        <Text text="{salesData>ZXT2}" />
+                                    </table:template>
+                                </table:Column>
+
+                                <!-- 40. Warehouse Location -->
+                                <table:Column
+                                    id="warehouseLocationCol"
+                                    width="15rem"
+                                    sortProperty="ZXT3"
+                                    visible="true"
+                                >
+                                    <Label text="Warehouse Location" />
                                     <table:template>
                                         <Text text="{salesData>ZXT3}" />
                                     </table:template>
                                 </table:Column>
 
-                                <table:Column
-                                    id="servicePeriodCol"
-                                    width="18rem"
-                                    sortProperty="ZXT5"
-                                >
-                                    <Label text="Warehouse State" />
-                                    <table:template>
-                                        <Text text="{salesData>ZXT5}" />
-                                    </table:template>
-                                </table:Column>
-
-                                <table:Column
-                                    id="warehouseLocationCol"
-                                    width="10rem"
-                                    sortProperty="ZXT6"
-                                    visible="false"
-                                >
-                                    <Label text="Warehouse Location" />
-                                    <table:template>
-                                        <Text text="{salesData>ZXT6}" />
-                                    </table:template>
-                                </table:Column>
-
+                                <!-- 41. Cluster ID -->
                                 <table:Column
                                     id="clusterIdCol"
-                                    width="10rem"
-                                    sortProperty="ZXT7"
-                                    visible="false"
+                                    width="11rem"
+                                    sortProperty="ZXT8"
+                                    visible="true"
                                 >
                                     <Label text="Cluster ID" />
-                                    <table:template>
-                                        <Text text="{salesData>ZXT7}" />
-                                    </table:template>
-                                </table:Column>
-
-                                <table:Column
-                                    id="parentInvoiceCol"
-                                    width="12rem"
-                                    sortProperty="ZXT8"
-                                    visible="false"
-                                >
-                                    <Label text="Parent Invoice No." />
                                     <table:template>
                                         <Text text="{salesData>ZXT8}" />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 42. Parent Invoice No. -->
                                 <table:Column
-                                    id="docStatusCol"
-                                    width="12rem"
-                                    sortProperty="BillingDocumentType"
+                                    id="parentInvoiceCol"
+                                    width="13rem"
+                                    sortProperty="ParentInvoice"
+                                    visible="true"
                                 >
-                                    <Label text="E-invoice Status" />
+                                    <Label text="Parent Invoice No." />
                                     <table:template>
-                                        <VBox>
-                                            <ObjectStatus
-                                                text="{salesData>EInvoiceStatus}"
-                                                state="{path: 'salesData>EInvoiceStatus', formatter: '.formatEInvoiceState'}"
-                                                visible="{= !!${salesData>EInvoiceStatus}}"
-                                            />
-                                        </VBox>
+                                        <Text text="{salesData>ParentInvoice}" />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 43. Parent Invoice Date -->
+                                <table:Column
+                                    id="parentInvoiceDateCol"
+                                    width="14rem"
+                                    sortProperty="ParentInvoiceDate"
+                                    visible="true"
+                                >
+                                    <Label text="Parent Invoice Date" />
+                                    <table:template>
+                                        <Text
+                                            text="{path: 'salesData>ParentInvoiceDate', formatter: '.formatDate'}"
+                                        />
+                                    </table:template>
+                                </table:Column>
+
+                                <!-- 44. E-Invoice Status -->
+                                <table:Column
+                                    id="eInvoiceStatusCol"
+                                    width="13rem"
+                                    sortProperty="EInvoiceStatus"
+                                    visible="true"
+                                >
+                                    <Label text="E-Invoice Status" />
+                                    <table:template>
+                                        <ObjectStatus
+                                            text="{salesData>EInvoiceStatus}"
+                                            state="{path: 'salesData>EInvoiceStatus', formatter: '.formatEInvoiceState'}"
+                                        />
+                                    </table:template>
+                                </table:Column>
+
+                                <!-- 45. E-Way Bill Status -->
+                                <table:Column
+                                    id="eWayBillStatusCol"
+                                    width="13rem"
+                                    sortProperty="EWayBillStatus"
+                                    visible="true"
+                                >
+                                    <Label text="E-Way Bill Status" />
+                                    <table:template>
+                                        <ObjectStatus
+                                            text="{salesData>EWayBillStatus}"
+                                            state="{path: 'salesData>EWayBillStatus', formatter: '.formatEInvoiceState'}"
+                                        />
+                                    </table:template>
+                                </table:Column>
+
+                                <!-- 46. Quantity -->
                                 <table:Column
                                     id="quantityCol"
                                     width="10rem"
                                     sortProperty="BillingQuantity"
+                                    visible="true"
                                     hAlign="End"
                                 >
-                                    <Label text="Qty." />
+                                    <Label text="Quantity" />
                                     <table:template>
-                                        <ObjectNumber
-                                            number="{path: 'salesData>BillingQuantity', formatter: '.formatNumber'}"
-                                            unit="{salesData>BillingQuantityUnit}"
+                                        <Text
+                                            text="{path: 'salesData>BillingQuantity', formatter: '.formatNumber'}"
                                         />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 47. Rate/MT -->
                                 <table:Column
                                     id="ratePerMTCol"
-                                    width="10rem"
+                                    width="11rem"
+                                    sortProperty="RatePerMT"
+                                    visible="true"
                                     hAlign="End"
-                                    visible="false"
                                 >
                                     <Label text="Rate/MT" />
                                     <table:template>
-                                        <ObjectNumber
-                                            number="{path: 'salesData>ZXT10', formatter: '.formatNumber'}"
-                                            unit="INR"
+                                        <Text
+                                            text="{path: 'salesData>RatePerMT', formatter: '.formatNumber'}"
                                         />
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 48. Delay Charges -->
                                 <table:Column
                                     id="delayChargesCol"
-                                    width="8rem"
-                                    hAlign="End"
+                                    width="12rem"
                                     sortProperty="ZDV4"
-                                    visible="false"
+                                    visible="true"
+                                    hAlign="End"
                                 >
                                     <Label text="Delay Charges" />
                                     <table:template>
-                                        <ObjectNumber
-                                            number="{path: 'salesData>ZDV4', formatter: '.formatNumber'}"
-                                            unit="{salesData>TransactionCurrency}"
-                                            state="{path: 'salesData>ZDV4', formatter: '.formatAmountState'}"
+                                        <Text
+                                            text="{path: 'salesData>ZDV4', formatter: '.formatNumber'}"
                                         />
                                     </table:template>
                                 </table:Column>
 
-                                <!-- E-Way Bill Number -->
+                                <!-- 49. E-Way Bill No. -->
                                 <table:Column
                                     id="ewayBillCol"
-                                    width="14rem"
+                                    width="13rem"
                                     sortProperty="EWayBillNo"
+                                    visible="true"
                                 >
-                                    <Label text="E-way Bill No." />
+                                    <Label text="E-Way Bill No." />
                                     <table:template>
                                         <Text text="{salesData>EWayBillNo}" />
                                     </table:template>
                                 </table:Column>
 
-                                <!-- E-Way Bill Status -->
-                                <table:Column
-                                    id="ewayBillStatusCol"
-                                    width="10rem"
-                                    sortProperty="EInvoiceStatus"
-                                    visible="false"
-                                >
-                                    <Label text="E-way Bill Status" />
-                                    <table:template>
-                                        <Text
-                                            text="{salesData>EInvoiceStatus}"
-                                        />
-                                    </table:template>
-                                </table:Column>
-
-                                <!-- E-Way Bill Date -->
+                                <!-- 50. E-Way Bill Date -->
                                 <table:Column
                                     id="ewayBillDateCol"
-                                    width="12rem"
+                                    width="13rem"
                                     sortProperty="EWayBillDate"
-                                    visible="false"
+                                    visible="true"
                                 >
-                                    <Label text="E-way Bill Valid To" />
+                                    <Label text="E-Way Bill Date" />
                                     <table:template>
                                         <Text
                                             text="{path: 'salesData>EWayBillDate', formatter: '.formatDate'}"
@@ -1014,19 +1193,65 @@
                                     </table:template>
                                 </table:Column>
 
+                                <!-- 51. E-Invoice Date -->
+                                <table:Column
+                                    id="eInvoiceDateCol"
+                                    width="13rem"
+                                    sortProperty="EInvoiceDate"
+                                    visible="true"
+                                >
+                                    <Label text="E-Invoice Date" />
+                                    <table:template>
+                                        <Text
+                                            text="{path: 'salesData>EInvoiceDate', formatter: '.formatDate'}"
+                                        />
+                                    </table:template>
+                                </table:Column>
+
+                                <!-- 52. TCS -->
                                 <table:Column
                                     id="tcsCol"
-                                    width="8rem"
-                                    hAlign="End"
+                                    width="11rem"
                                     sortProperty="ZTCS"
-                                    visible="false"
+                                    visible="true"
+                                    hAlign="End"
                                 >
                                     <Label text="TCS" />
                                     <table:template>
-                                        <ObjectNumber
-                                            number="{path: 'salesData>ZTCS', formatter: '.formatNumber'}"
-                                            unit="{salesData>TransactionCurrency}"
-                                            state="{path: 'salesData>ZTCS', formatter: '.formatAmountState'}"
+                                        <Text
+                                            text="{path: 'salesData>ZTCS', formatter: '.formatNumber'}"
+                                        />
+                                    </table:template>
+                                </table:Column>
+
+                                <!-- 53. IRN -->
+                                <table:Column
+                                    id="irnCol"
+                                    width="20rem"
+                                    sortProperty="IRN"
+                                    visible="true"
+                                >
+                                    <Label text="IRN" />
+                                    <table:template>
+                                        <Text
+                                            text="{salesData>IRN}"
+                                            wrapping="true"
+                                        />
+                                    </table:template>
+                                </table:Column>
+
+                                <!-- 54. Narration -->
+                                <table:Column
+                                    id="narrationCol"
+                                    width="20rem"
+                                    sortProperty="ZXT6"
+                                    visible="true"
+                                >
+                                    <Label text="Narration" />
+                                    <table:template>
+                                        <Text
+                                            text="{salesData>ZXT6}"
+                                            wrapping="true"
                                         />
                                     </table:template>
                                 </table:Column>
@@ -1039,7 +1264,7 @@
                         visible="{= !${loadingState>/loading} &amp;&amp; ${salesData>/count} === 0}"
                         illustrationType="sapIllus-EmptyList"
                         title="Ready to Load Sales Data"
-                        description="Select a date range and click 'Load Data'"
+                        description="Select a date range and click 'Load Data' or use quick periods"
                         class="sapUiMediumMargin"
                     >
                         <additionalContent>
@@ -1058,7 +1283,7 @@
                     <OverflowToolbar>
                         <ToolbarSpacer />
                         <Text
-                            text="Sales Register Analytics v2.0"
+                            text="Sales Register Analytics v2.1"
                             class="sapUiSmallText"
                         />
                         <ToolbarSpacer />

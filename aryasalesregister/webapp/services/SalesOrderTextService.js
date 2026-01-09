@@ -234,23 +234,26 @@ sap.ui.define([
                     case 'ZXT1':
                         textData.ZXT1 = textValue; // Warehouse Code
                         break;
+                    case 'ZXT2':
+                        textData.ZXT2 = textValue; // Warehouse State
+                        break;
                     case 'ZXT3':
-                        textData.ZXT3 = textValue; // Warehouse Location  
+                        textData.ZXT3 = textValue; // Warehouse Location
                         break;
                     case 'ZXT4':
-                        textData.ZXT4 = textValue; // Contract ID/Trade ID
+                        textData.ZXT4 = textValue; // Contract ID/Trade ID (if used)
                         break;
                     case 'ZXT5':
-                        textData.ZXT5 = textValue; // Service Period
+                        textData.ZXT5 = textValue; // Service Period (if used)
                         break;
                     case 'ZXT6':
-                        textData.ZXT6 = textValue; // Material Description/Warehouse Name
+                        textData.ZXT6 = textValue; // Narration (if used)
                         break;
                     case 'ZXT7':
-                        textData.ZXT7 = textValue; // Flag/Cluster ID
+                        textData.ZXT7 = textValue; // Flag (if used)
                         break;
                     case 'ZXT8':
-                        textData.ZXT8 = textValue; // Item Number
+                        textData.ZXT8 = textValue; // Cluster ID
                         break;
                 }
             });
@@ -271,13 +274,14 @@ sap.ui.define([
 
                 return {
                     ...record,
-                    ZXT1: textData.ZXT1, // Warehouse Code
-                    ZXT3: textData.ZXT3, // Warehouse Location  
-                    ZXT4: textData.ZXT4, // Contract ID/Trade ID
-                    ZXT5: textData.ZXT5, // Service Period
-                    ZXT6: textData.ZXT6, // Material Description/Warehouse Name
-                    ZXT7: textData.ZXT7, // Flag/Cluster ID
-                    ZXT8: textData.ZXT8  // Item Number
+                    ZXT1: textData.ZXT1,
+                    ZXT2: textData.ZXT2,
+                    ZXT3: textData.ZXT3,
+                    ZXT4: textData.ZXT4,
+                    ZXT5: textData.ZXT5,
+                    ZXT6: textData.ZXT6,
+                    ZXT7: textData.ZXT7,
+                    ZXT8: textData.ZXT8
                 };
             });
         },
@@ -289,12 +293,13 @@ sap.ui.define([
         _getEmptyTextData: function () {
             return {
                 ZXT1: "", // Warehouse Code
-                ZXT3: "", // Warehouse Location  
-                ZXT4: "", // Contract ID/Trade ID
-                ZXT5: "", // Service Period
-                ZXT6: "", // Material Description/Warehouse Name
-                ZXT7: "", // Flag/Cluster ID
-                ZXT8: ""  // Item Number
+                ZXT2: "", // Warehouse State
+                ZXT3: "", // Warehouse Location
+                ZXT4: "",
+                ZXT5: "",
+                ZXT6: "", // Narration
+                ZXT7: "",
+                ZXT8: ""  // Cluster ID
             };
         },
 

@@ -72,9 +72,9 @@ sap.ui.define([
 
                         // Customer information
                         CustomerNumber: record.PayerParty || record.PayerParty_1,
-                        CustomerDisplay: record.CustomerFullName_1 || record.CustomerDisplay,
+                        CustomerDisplay: record.CustomerFullName || record.CustomerDisplay,
                         CustomerState: record.Region,
-                        CustomerGSTIN: record.BusinessPartnerName1 || record.PurchaseOrderByShipToParty,
+                        CustomerGSTIN: record.BusinessPartnerName1 || record.PurchaseOrderByBusinessPartnerName1,
 
                         // Product information
                         Product: record.Product,
@@ -237,7 +237,7 @@ sap.ui.define([
 
                         // Copy other fields similar to the main grouping method
                         CustomerNumber: record.PayerParty || record.PayerParty_1,
-                        CustomerDisplay: record.CustomerFullName_1,
+                        CustomerDisplay: record.CustomerFullName,
                         Product: record.Product,
                         ProductDescription: record.BillingDocumentItemText,
                         TransactionCurrency: record.TransactionCurrency,

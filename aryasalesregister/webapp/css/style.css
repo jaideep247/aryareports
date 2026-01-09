@@ -131,6 +131,33 @@
     }
 }
 
+
+.quickFilterBtn {
+    min-width: 110px;
+}
+
+.enterpriseFilterItem {
+    padding: 0.5rem;
+    border: 1px solid #e0e0e0;
+    border-radius: 4px;
+    background-color: #f9f9f9;
+}
+
+/* Optional: Add responsive design for quick filter buttons */
+@media (max-width: 1440px) {
+    .quickFilterBtn {
+        min-width: 100px;
+        font-size: 0.875rem;
+    }
+}
+
+@media (max-width: 1024px) {
+    .quickFilterBtn {
+        min-width: 90px;
+        font-size: 0.75rem;
+    }
+}
+
 /* ========================================
    TABLE PERFORMANCE OPTIMIZATIONS
    ======================================== */

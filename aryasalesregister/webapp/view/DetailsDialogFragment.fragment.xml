@@ -249,7 +249,7 @@
                                         />
                                         <Text
                                             id="customerPOText"
-                                            text="{details>PurchaseOrderByShipToParty}"
+                                            text="{details>PurchaseOrderByBusinessPartnerName1}"
                                             class="sapUiSmallMarginBottom"
                                         />
                                     </VBox>

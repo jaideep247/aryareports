@@ -49,7 +49,7 @@
                 <Property Name="PayerParty" Type="Edm.String" MaxLength="10" sap:display-format="UpperCase" sap:required-in-filter="false" sap:label="Payer"/>
                 <Property Name="Division" Type="Edm.String" MaxLength="2" sap:display-format="UpperCase" sap:required-in-filter="false" sap:label="Division"/>
                 <Property Name="CustomerPaymentTerms" Type="Edm.String" MaxLength="4" sap:display-format="UpperCase" sap:required-in-filter="false" sap:label="Terms of Payment" sap:quickinfo="Key for Terms of Payment"/>
-                <Property Name="CustomerFullName_1" Type="Edm.String" MaxLength="220" sap:display-format="UpperCase" sap:required-in-filter="false" sap:label="Customer Name(Sold To)" sap:quickinfo="Customer Full Name"/>
+                <Property Name="CustomerFullName" Type="Edm.String" MaxLength="220" sap:display-format="UpperCase" sap:required-in-filter="false" sap:label="Customer Name(Sold To)" sap:quickinfo="Customer Full Name"/>
                 <Property Name="Region" Type="Edm.String" MaxLength="3" sap:display-format="UpperCase" sap:required-in-filter="false" sap:label="State" sap:quickinfo="Region (State, Province, County)"/>
                 <Property Name="NetDueDate" Type="Edm.DateTime" Precision="0" sap:display-format="Date" sap:required-in-filter="false" sap:label="Due Date" sap:quickinfo="Due Date for Net Payment"/>
                 <Property Name="TaxCode_1" Type="Edm.String" MaxLength="2" sap:display-format="UpperCase" sap:required-in-filter="false" sap:label="Tax Code" sap:quickinfo="Tax on Sales/Purchases Code"/>
@@ -77,7 +77,7 @@
                 <Property Name="IN_EDocEInvcEWbillNmbr" Type="Edm.String" MaxLength="12" sap:display-format="NonNegative" sap:required-in-filter="false" sap:label="eWay Bill Number" sap:quickinfo="eDocument India: eWayBill Number"/>
                 <Property Name="IN_EDocEWbillStatus" Type="Edm.String" MaxLength="6" sap:display-format="UpperCase" sap:required-in-filter="false" sap:label="eWay Bill Status" sap:quickinfo="eDocument India eInvoice: eWay Bill Status"/>
                 <Property Name="IN_EDocEInvcEWbillValidityDate" Type="Edm.DateTime" Precision="0" sap:display-format="Date" sap:required-in-filter="false" sap:label="eWay Bill Valid To" sap:quickinfo="eDocument India: eWay Bill - Valid To"/>
-                <Property Name="PurchaseOrderByShipToParty" Type="Edm.String" MaxLength="35" sap:required-in-filter="false" sap:label="Customer Reference (Ship-to Party)" sap:quickinfo="Ship-to Party's Customer Reference"/>
+                <Property Name="PurchaseOrderByBusinessPartnerName1" Type="Edm.String" MaxLength="35" sap:required-in-filter="false" sap:label="Customer Reference (Ship-to Party)" sap:quickinfo="Ship-to Party's Customer Reference"/>
             </EntityType>
             <EntityContainer Name="YY1_SALESREGISTER_CDS_Entities" m:IsDefaultEntityContainer="true" sap:message-scope-supported="true" sap:supported-formats="atom json xlsx">
                 <EntitySet Name="YY1_SALESREGISTER" EntityType="YY1_SALESREGISTER_CDS.YY1_SALESREGISTERType" sap:creatable="false" sap:updatable="false" sap:deletable="false" sap:content-version="1"/>

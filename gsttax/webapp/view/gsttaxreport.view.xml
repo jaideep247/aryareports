@@ -93,7 +93,7 @@
                                     id="_IDGenLabel3"
                                     text="Accounting Document:"
                                 />
-                                <VBox id="_IDGenVBox10">
+                                <VBox id="_IDGenVBox5">
                                     <HBox id="_IDGenHBox2">
                                         <Input
                                             id="accountingDocFrom"
@@ -104,7 +104,7 @@
                                             class="sapUiTinyMarginEnd"
                                         />
                                         <Text
-                                            id="docRangeSeparator"
+                                            id="_IDGenText"
                                             text="to"
                                             class="sapUiTinyMarginTop sapUiTinyMarginEnd sapUiTinyMarginBegin"
                                         />
@@ -117,7 +117,7 @@
                                         />
                                     </HBox>
                                     <Text
-                                        id="docFilterHint"
+                                        id="_IDGenText1"
                                         text="Tip: Enter same number in both fields for exact match"
                                         class="sapUiSmallMarginTop"
                                         wrapping="true"
@@ -133,7 +133,7 @@
                                 </VBox>
                             </VBox>
                             <VBox
-                                id="_IDGenVBox5"
+                                id="_IDGenVBox7"
                                 class="sapUiMediumMarginEnd"
                             >
                                 <Label
@@ -167,27 +167,43 @@
                                         text="Last Month"
                                         press="onQuickFilterLastMonth"
                                         type="Ghost"
+                                        class="sapUiTinyMarginEnd"
+                                    />
+                                    <Button
+                                        id="_IDGenButton5"
+                                        text="Previous Year"
+                                        press="onQuickFilterPreviousYear"
+                                        type="Ghost"
+                                        tooltip="Filter for previous fiscal year"
                                     />
                                 </HBox>
                             </VBox>
                         </HBox>
 
                         <HBox
-                            id="actionButtonsHBox"
+                            id="_IDGenHBox4"
                             justifyContent="End"
                             alignItems="End"
                             class="sapUiSmallMarginTop"
                         >
                             <Button
-                                id="exactDocSearchBtn"
-                                text="Search Exact Document"
-                                press="onSearchExactDocument"
+                                id="_IDGenButton6"
+                                text="Search Document Range"
+                                press="onSearchDocumentRange"
                                 icon="sap-icon://search"
                                 type="Ghost"
                                 class="sapUiTinyMarginEnd"
                             />
                             <Button
-                                id="loadDataBtn"
+                                id="_IDGenButton7"
+                                text="Search Exact Document"
+                                press="onSearchExactDocument"
+                                icon="sap-icon://documents"
+                                type="Ghost"
+                                class="sapUiTinyMarginEnd"
+                            />
+                            <Button
+                                id="_IDGenButton8"
                                 text="Load Data"
                                 type="Emphasized"
                                 press="onLoadData"
@@ -195,14 +211,14 @@
                                 icon="sap-icon://refresh"
                             />
                             <Button
-                                id="clearFiltersBtn"
+                                id="_IDGenButton9"
                                 text="Clear Filters"
                                 press="onClearFilters"
                                 class="sapUiTinyMarginEnd"
                                 icon="sap-icon://clear-all"
                             />
                             <Button
-                                id="showSummaryBtn"
+                                id="_IDGenButton10"
                                 text="Show Summary"
                                 press="onShowSummary"
                                 icon="sap-icon://pie-chart"
@@ -210,12 +226,11 @@
                                 class="sapUiTinyMarginEnd"
                             />
                             <Button
-                                id="testConnectionBtn"
+                                id="_IDGenButton11"
                                 text="Test Connection"
                                 press="onTestConnection"
                                 icon="sap-icon://test"
                                 type="Ghost"
-                                class="sapUiTinyMarginEnd"
                             />
                         </HBox>
                     </VBox>
@@ -225,16 +240,15 @@
             <Toolbar id="mainToolbar">
                 <Title
                     id="tableTitle"
-                    text="GST Tax Report - Grouped by Document ({mergedData>/count} groups from {mergedData>/originalRecordCount} records)"
+                    text="GST Tax Report - {= ${filterData>/fiscalYear} ? 'FY ' + ${filterData>/fiscalYear} : ''} ({mergedData>/count} documents)"
                 />
-                <ToolbarSpacer id="_IDGenToolbarSpacer" />
 
                 <HBox
                     id="paginationControls"
                     visible="{= ${pagination>/totalRecords} > 0}"
                 >
                     <Button
-                        id="loadMoreBtn"
+                        id="_IDGenButton12"
                         text="Load More ({= ${pagination>/totalRecords} - ${pagination>/loadedRecords}} remaining)"
                         icon="sap-icon://add"
                         press="onLoadMoreData"
@@ -243,7 +257,7 @@
                         class="sapUiTinyMarginEnd"
                     />
                     <Button
-                        id="loadAllBtn"
+                        id="_IDGenButton13"
                         text="Load All"
                         icon="sap-icon://download"
                         press="onLoadAllData"
@@ -254,14 +268,14 @@
                 </HBox>
 
                 <SearchField
-                    id="tableSearchField"
+                    id="_IDGenSearchField"
                     width="200px"
                     placeholder="Search table..."
                     search="onTableSearch"
                     class="sapUiTinyMarginEnd"
                 />
                 <Button
-                    id="exportAllBtn"
+                    id="_IDGenButton14"
                     text="Export All"
                     icon="sap-icon://excel-attachment"
                     press="onExportToExcel"
@@ -269,41 +283,40 @@
                     class="sapUiTinyMarginEnd"
                 />
                 <Button
-                    id="exportCurrentViewBtn"
+                    id="_IDGenButton15"
                     text="Export Current View"
                     icon="sap-icon://table-view"
                     press="onExportCurrentView"
                     type="Ghost"
-                    class="sapUiTinyMarginEnd"
                 />
             </Toolbar>
 
             <BusyIndicator
-                id="mainBusyIndicator"
+                id="_IDGenBusyIndicator"
                 visible="{loadingState>/loading}"
                 class="sapUiMediumMargin"
                 text="{loadingState>/currentOperation}"
             />
 
             <Panel
-                id="progressPanel"
+                id="_IDGenPanel"
                 visible="{= ${loadingState>/loading} &amp;&amp; ${pagination>/totalRecords} > 0}"
                 class="sapUiMediumMargin"
                 headerText="Loading Progress"
             >
                 <content>
                     <VBox
-                        id="progressVBox"
+                        id="_IDGenVBox8"
                         class="sapUiMediumMargin"
                     >
                         <ProgressIndicator
-                            id="loadingProgress"
+                            id="_IDGenProgressIndicator"
                             percentValue="{= ${pagination>/loadedRecords} / ${pagination>/totalRecords} * 100}"
                             displayValue="{= ${pagination>/loadedRecords} + ' / ' + ${pagination>/totalRecords} + ' records'}"
                             state="Information"
                         />
                         <Text
-                            id="progressText"
+                            id="_IDGenText2"
                             text="{= Math.round(${pagination>/loadedRecords} / ${pagination>/totalRecords} * 100) + '% complete'}"
                             class="sapUiSmallMarginTop"
                             wrapping="true"
@@ -313,7 +326,7 @@
             </Panel>
 
             <VBox
-                id="_IDGenVBox11"
+                id="_IDGenVBox9"
                 class="sapUiMediumMargin"
                 height="100%"
             >
@@ -328,23 +341,26 @@
                     columnHeaderVisible="true"
                     width="100%"
                     visible="{= !${loadingState>/loading}}"
+                    enableBusyIndicator="true"
+                    threshold="50"
+                    busyIndicatorDelay="0"
                 >
                     <table:extension>
                         <Toolbar id="_IDGenToolbar">
                             <Title
-                                id="_IDGenTitle"
+                                id="_IDGenTitle1"
                                 text="Grouped GST Tax Data (Summed by Document)"
                             />
                             <ToolbarSpacer id="_IDGenToolbarSpacer1" />
                             <MenuButton
-                                id="columnVisibilityBtn"
+                                id="_IDGenMenuButton"
                                 text="Show/Hide Columns"
                                 icon="sap-icon://action-settings"
                                 type="Ghost"
                                 class="sapUiTinyMarginEnd"
                             >
                                 <menu>
-                                    <Menu id="columnVisibilityMenu">
+                                    <Menu id="_IDGenMenu">
                                         <items>
                                             <MenuItem
                                                 id="_IDGenMenuItem"
@@ -621,14 +637,14 @@
                                 </menu>
                             </MenuButton>
                             <MenuButton
-                                id="quickSortBtn"
+                                id="_IDGenMenuButton1"
                                 text="Sort"
                                 icon="sap-icon://sort"
                                 type="Ghost"
                                 class="sapUiTinyMarginEnd"
                             >
                                 <menu>
-                                    <Menu id="quickSortMenu">
+                                    <Menu id="_IDGenMenu1">
                                         <items>
                                             <MenuItem
                                                 id="_IDGenMenuItem23"
@@ -805,12 +821,12 @@
                             filterProperty="CompanyCode"
                         >
                             <Label
-                                id="_IDGenLabel7"
+                                id="_IDGenLabel6"
                                 text="Company Code"
                             />
                             <table:template>
                                 <Text
-                                    id="_IDGenText"
+                                    id="_IDGenText3"
                                     text="{mergedData>CompanyCode}"
                                 />
                             </table:template>
@@ -822,12 +838,12 @@
                             filterProperty="AccountingDocument"
                         >
                             <Label
-                                id="_IDGenLabel8"
+                                id="_IDGenLabel7"
                                 text="Document No."
                             />
                             <table:template>
                                 <Text
-                                    id="_IDGenText1"
+                                    id="_IDGenText4"
                                     text="{mergedData>AccountingDocument}"
                                 />
                             </table:template>
@@ -839,12 +855,12 @@
                             filterProperty="FiscalYear"
                         >
                             <Label
-                                id="_IDGenLabel9"
+                                id="_IDGenLabel8"
                                 text="Fiscal Year"
                             />
                             <table:template>
                                 <Text
-                                    id="_IDGenText2"
+                                    id="_IDGenText5"
                                     text="{mergedData>FiscalYear}"
                                 />
                             </table:template>
@@ -858,12 +874,12 @@
                             visible="false"
                         >
                             <Label
-                                id="_IDGenLabel10"
+                                id="_IDGenLabel9"
                                 text="Document Type"
                             />
                             <table:template>
                                 <Text
-                                    id="_IDGenText3"
+                                    id="_IDGenText6"
                                     text="{mergedData>AccountingDocumentType_1}"
                                 />
                             </table:template>
@@ -876,12 +892,12 @@
                             visible="false"
                         >
                             <Label
-                                id="_IDGenLabel11"
+                                id="_IDGenLabel10"
                                 text="Document Type Name"
                             />
                             <table:template>
                                 <Text
-                                    id="_IDGenText4"
+                                    id="_IDGenText7"
                                     text="{mergedData>AccountingDocumentTypeName_1}"
                                     maxLines="2"
                                 />
@@ -895,12 +911,12 @@
                             visible="false"
                         >
                             <Label
-                                id="_IDGenLabel12"
+                                id="_IDGenLabel11"
                                 text="Document Date"
                             />
                             <table:template>
                                 <Text
-                                    id="_IDGenText5"
+                                    id="_IDGenText8"
                                     text="{path: 'mergedData>DocumentDate', formatter: '.formatDate'}"
                                 />
                             </table:template>
@@ -913,12 +929,12 @@
                             visible="false"
                         >
                             <Label
-                                id="_IDGenLabel13"
+                                id="_IDGenLabel12"
                                 text="Reversal Reference"
                             />
                             <table:template>
                                 <Text
-                                    id="_IDGenText6"
+                                    id="_IDGenText9"
                                     text="{mergedData>ReversalReferenceDocument}"
                                 />
                             </table:template>
@@ -932,7 +948,7 @@
                             visible="false"
                         >
                             <Label
-                                id="_IDGenLabel15"
+                                id="_IDGenLabel13"
                                 text="Is Reversal"
                             />
                             <table:template>
@@ -952,12 +968,12 @@
                             visible="false"
                         >
                             <Label
-                                id="_IDGenLabel18"
+                                id="_IDGenLabel15"
                                 text="Business Place"
                             />
                             <table:template>
                                 <Text
-                                    id="_IDGenText7"
+                                    id="_IDGenText22"
                                     text="{mergedData>BusinessPlace}"
                                 />
                             </table:template>
@@ -970,12 +986,12 @@
                             visible="false"
                         >
                             <Label
-                                id="_IDGenLabel19"
+                                id="_IDGenLabel18"
                                 text="GST Number"
                             />
                             <table:template>
                                 <Text
-                                    id="_IDGenText8"
+                                    id="_IDGenText23"
                                     text="{mergedData>BPTaxNumber}"
                                     maxLines="1"
                                 />
@@ -989,12 +1005,12 @@
                             visible="false"
                         >
                             <Label
-                                id="_IDGenLabel20"
+                                id="_IDGenLabel19"
                                 text="Place of Supply"
                             />
                             <table:template>
                                 <Text
-                                    id="_IDGenText9"
+                                    id="_IDGenText24"
                                     text="{mergedData>IN_GSTPlaceOfSupply}"
                                 />
                             </table:template>
@@ -1007,12 +1023,12 @@
                             visible="false"
                         >
                             <Label
-                                id="_IDGenLabel21"
+                                id="_IDGenLabel20"
                                 text="Region"
                             />
                             <table:template>
                                 <Text
-                                    id="_IDGenText22"
+                                    id="_IDGenText25"
                                     text="{mergedData>Region}"
                                 />
                             </table:template>
@@ -1025,12 +1041,12 @@
                             visible="false"
                         >
                             <Label
-                                id="_IDGenLabel33"
+                                id="_IDGenLabel21"
                                 text="Currency"
                             />
                             <table:template>
                                 <Text
-                                    id="_IDGenText23"
+                                    id="_IDGenText26"
                                     text="{mergedData>TransactionCurrency}"
                                 />
                             </table:template>
@@ -1043,12 +1059,12 @@
                             filterProperty="Customer"
                         >
                             <Label
-                                id="_IDGenLabel34"
+                                id="_IDGenLabel33"
                                 text="Customer"
                             />
                             <table:template>
                                 <Text
-                                    id="_IDGenText24"
+                                    id="_IDGenText27"
                                     text="{mergedData>Customer}"
                                 />
                             </table:template>
@@ -1060,12 +1076,12 @@
                             filterProperty="CustomerName"
                         >
                             <Label
-                                id="_IDGenLabel35"
+                                id="_IDGenLabel34"
                                 text="Customer Name"
                             />
                             <table:template>
                                 <Text
-                                    id="_IDGenText25"
+                                    id="_IDGenText28"
                                     text="{mergedData>CustomerName}"
                                     maxLines="2"
                                 />
@@ -1078,12 +1094,12 @@
                             filterProperty="PostingDate"
                         >
                             <Label
-                                id="_IDGenLabel36"
+                                id="_IDGenLabel35"
                                 text="Posting Date"
                             />
                             <table:template>
                                 <Text
-                                    id="_IDGenText26"
+                                    id="_IDGenText29"
                                     text="{path: 'mergedData>PostingDate', formatter: '.formatDate'}"
                                 />
                             </table:template>
@@ -1095,7 +1111,7 @@
                             hAlign="End"
                         >
                             <Label
-                                id="_IDGenLabel37"
+                                id="_IDGenLabel36"
                                 text="Taxable Amount"
                             />
                             <table:template>
@@ -1114,7 +1130,7 @@
                             hAlign="End"
                         >
                             <Label
-                                id="_IDGenLabel38"
+                                id="_IDGenLabel37"
                                 text="Tax Amount"
                             />
                             <table:template>
@@ -1133,7 +1149,7 @@
                             hAlign="End"
                         >
                             <Label
-                                id="_IDGenLabel39"
+                                id="_IDGenLabel38"
                                 text="Grand Total"
                             />
                             <table:template>
@@ -1152,12 +1168,12 @@
                             hAlign="Center"
                         >
                             <Label
-                                id="_IDGenLabel40"
+                                id="_IDGenLabel39"
                                 text="Details"
                             />
                             <table:template>
                                 <Button
-                                    id="_IDGenButton5"
+                                    id="_IDGenButton16"
                                     icon="sap-icon://detail-view"
                                     tooltip="View all row details"
                                     press="onViewRowDetails"
@@ -1168,10 +1184,30 @@
                         </table:Column>
                     </table:columns>
                 </table:Table>
+
+                <OverflowToolbar
+                    id="loadingToolbar"
+                    visible="{loadingState>/loading}"
+                    design="Transparent"
+                    class="sapUiMediumMarginTop"
+                >
+                    <ToolbarSpacer id="_IDGenToolbarSpacer2" />
+                    <BusyIndicator
+                        id="_IDGenBusyIndicator1"
+                        size="1rem"
+                        class="sapUiTinyMargin"
+                    />
+                    <Text
+                        id="_IDGenText30"
+                        text="{loadingState>/currentOperation}"
+                        class="sapUiTinyMarginEnd"
+                    />
+                    <ToolbarSpacer id="_IDGenToolbarSpacer3" />
+                </OverflowToolbar>
             </VBox>
 
             <MessagePage
-                id="noDataMessagePage"
+                id="_IDGenMessagePage"
                 visible="{= !${loadingState>/loading} &amp;&amp; ${mergedData>/count} === 0}"
                 text="No GST tax data found"
                 description="No records match your current filter criteria. Please adjust your filters and try again, or use the buttons above to refresh or clear filters."
@@ -1180,7 +1216,7 @@
             >
                 <customDescription>
                     <Link
-                        id="clearFiltersMainLink"
+                        id="_IDGenLink1"
                         text="Clear All Filters and Try Again"
                         press="onClearFilters"
                     />

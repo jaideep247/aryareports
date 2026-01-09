@@ -21,10 +21,12 @@ sap.ui.define([
 
     return Controller.extend("gsttax.controller.gsttaxreport", {
         _oRowDetailsDialog: null,
+        _oDocumentSearchDialog: null,
+        _oDocumentRangeDialog: null,
+        _isLoadingMore: false,
+        _scrollListenerAttached: false,
+
         // --- Lifecycle Methods ---
-        /**
-         * Initializes the controller. Sets up the models and performs configuration validation.
-         */
         onInit: function () {
             console.log("🚀 GST Tax Report Controller initializing...");
             this._initializeModels();
@@ -32,26 +34,21 @@ sap.ui.define([
             console.log("✅ Controller initialized successfully");
         },
 
-        /**
-         * Cleans up resources when the controller is destroyed.
-         */
         onExit: function () {
+            this._cleanupScrollListener();
+
             if (this._oDocumentSearchDialog) {
                 this._oDocumentSearchDialog.destroy();
             }
             if (this._oRowDetailsDialog) {
                 this._oRowDetailsDialog.destroy();
             }
+            if (this._oDocumentRangeDialog) {
+                this._oDocumentRangeDialog.destroy();
+            }
         },
 
         // --- Model Management & Initialization ---
-        /**
-         * Initializes the JSON models used by the view.
-         * - `mergedData`: Stores the main report data, including results, counts, and load time.
-         * - `filterData`: Holds the values from the filter bar.
-         * - `loadingState`: Manages the state of data loading and progress indicators.
-         * - `pagination`: Tracks pagination state like skip, page size, and if more data exists.
-         */
         _initializeModels: function () {
             var mergedDataModel = new JSONModel({
                 results: [],
@@ -96,10 +93,6 @@ sap.ui.define([
             this.getView().setModel(paginationModel, "pagination");
         },
 
-        /**
-         * Validates that the necessary OData models (`EO` and `gstTaxModel`) are configured correctly.
-         * It checks for models at the view and component levels and logs any issues.
-         */
         _validateConfiguration: function () {
             console.group("🔧 Validating Configuration");
             var eoModel = this.getView().getModel();
@@ -117,11 +110,6 @@ sap.ui.define([
             if (eoModel) {
                 var eoServiceUrl = eoModel.sServiceUrl || eoModel.getServiceUrl();
                 console.log("✅ EO Model configured:", eoServiceUrl);
-                eoModel.getMetaModel().loaded().then(() => {
-                    console.log("✅ EO Metadata loaded successfully");
-                }).catch(error => {
-                    console.error("❌ EO Metadata failed:", error);
-                });
             }
 
             var gstTaxModel = this.getView().getModel("gstTaxModel");
@@ -139,22 +127,11 @@ sap.ui.define([
             if (gstTaxModel) {
                 var gstServiceUrl = gstTaxModel.sServiceUrl || gstTaxModel.getServiceUrl();
                 console.log("✅ GST Model configured:", gstServiceUrl);
-                gstTaxModel.getMetaModel().loaded().then(() => {
-                    console.log("✅ GST Metadata loaded successfully");
-                }).catch(error => {
-                    console.warn("⚠️ GST Metadata failed:", error);
-                });
             }
             console.groupEnd();
         },
 
         // --- Data Loading & Processing ---
-        /**
-         * The main method for loading data. It orchestrates the process of loading EO documents,
-         * fetching corresponding GST data, and merging the two datasets.
-         * @param {boolean} isLoadMore - Flag to indicate if this is an additional load (for pagination).
-         * @param {number} skip - The number of records to skip for pagination.
-         */
         _loadData: function (isLoadMore, skip) {
             console.group("📊 Starting Enhanced Data Load");
             var eoModel = this.getView().getModel();
@@ -176,7 +153,10 @@ sap.ui.define([
             if (!isLoadMore) {
                 this.getView().getModel("mergedData").setData({
                     results: [],
-                    count: 0
+                    count: 0,
+                    totalCount: 0,
+                    originalRecordCount: 0,
+                    lastLoadTime: null
                 });
                 this.getView().getModel("pagination").setData({
                     hasMore: false,
@@ -197,20 +177,23 @@ sap.ui.define([
                 });
         },
 
-        /**
-         * Loads the main EO documents with the specified filters and pagination.
-         * @param {number} skip - Number of records to skip.
-         * @param {number} top - Number of records to retrieve.
-         * @returns {Promise<Object[]>} A promise that resolves with the EO data results.
-         */
         _loadEODataWithFilters: function (skip, top) {
             return new Promise((resolve, reject) => {
                 this._setLoading(true, "Loading EO documents...", 1, 3);
                 var eoModel = this.getView().getModel();
+                if (!eoModel) {
+                    reject(new Error("EO Model not available"));
+                    return;
+                }
+
                 var filters = this._buildEOFilters();
                 var urlParameters = this._buildEOUrlParameters(skip, top);
-                var path = "/YY1_EO_ODATA_API";
 
+                // Get the correct entity set from model metadata
+                var entitySet = this._getEOEntitySet();
+                var path = entitySet || "/YY1_EO_ODATA_API"; // Fallback to original path
+
+                console.log("📤 EO Request - Path:", path, "Skip:", skip, "Top:", top);
                 eoModel.read(path, {
                     filters: filters,
                     urlParameters: urlParameters,
@@ -218,21 +201,215 @@ sap.ui.define([
                         var results = data.results || [];
                         results.totalCount = data.__count;
                         results.hasNext = !!data.__next;
+                        console.log("✅ EO Data loaded:", results.length, "records, Total:", data.__count);
                         resolve(results);
                     },
                     error: error => {
                         var errorMessage = this._buildErrorMessage("EO Data", error);
-                        reject(new Error(errorMessage));
+                        // Try fallback path if first attempt fails
+                        if (path !== "/YY1_EO_ODATA_API") {
+                            console.log("⚠️ First path failed, trying fallback...");
+                            this._tryFallbackEOPath(filters, urlParameters, skip, top)
+                                .then(resolve)
+                                .catch(reject);
+                        } else {
+                            reject(new Error(errorMessage));
+                        }
                     }
                 });
             });
         },
-        /**
-         * Builds a user-friendly error message from error object
-         * @param {string} context - Context of the error (e.g., "EO Data")
-         * @param {Object} error - Error object
-         * @returns {string} Formatted error message
-         */
+
+
+        _getEOEntitySet: function () {
+            try {
+                var eoModel = this.getView().getModel();
+                if (!eoModel) return null;
+
+                // Get metadata to find entity sets
+                var metadata = eoModel.getServiceMetadata();
+                if (metadata && metadata.dataServices && metadata.dataServices.schema) {
+                    var schema = metadata.dataServices.schema;
+                    if (schema.entityContainer && schema.entityContainer.entitySet) {
+                        var entitySets = schema.entityContainer.entitySet;
+                        // Look for EO-related entity sets
+                        var eoEntitySets = entitySets.filter(function (es) {
+                            return es.name.includes('EO') ||
+                                es.name.includes('YY1') ||
+                                es.entityType.includes('EO');
+                        });
+
+                        if (eoEntitySets.length > 0) {
+                            return "/" + eoEntitySets[0].name;
+                        }
+
+                        // Return first entity set if no EO-specific one found
+                        if (entitySets.length > 0) {
+                            return "/" + entitySets[0].name;
+                        }
+                    }
+                }
+            } catch (error) {
+                console.warn("⚠️ Could not determine EO entity set:", error);
+            }
+            return null;
+        },
+
+        _loadGSTDataForDocuments: function (documentKeys) {
+            return new Promise((resolve, reject) => {
+                var gstModel = this.getView().getModel("gstTaxModel");
+                if (!gstModel) {
+                    console.log("ℹ️ GST Model not available, proceeding without GST data");
+                    resolve([]);
+                    return;
+                }
+
+                var filters = this._buildGSTFiltersForDocuments(documentKeys);
+                var urlParameters = this._buildGSTUrlParameters();
+
+                // Get the correct entity set from model metadata
+                var entitySet = this._getGSTEntitySet();
+                var path = entitySet || "/YY1_GSTTAXAMOUNT_API"; // Fallback to original path
+
+                console.log(`📤 GST Request for ${documentKeys.length} documents, Path: ${path}`);
+                gstModel.read(path, {
+                    filters: filters,
+                    urlParameters: urlParameters,
+                    success: data => {
+                        var results = data.results || [];
+                        console.log(`✅ GST Data loaded: ${results.length} records`);
+                        resolve(results);
+                    },
+                    error: error => {
+                        console.warn("⚠️ GST Data loading failed, trying fallback...", error);
+                        // Try fallback path
+                        this._tryFallbackGSTPath(filters, urlParameters, documentKeys)
+                            .then(resolve)
+                            .catch(() => {
+                                console.warn("⚠️ All GST paths failed, proceeding without GST data");
+                                resolve([]); // Resolve with empty array to continue
+                            });
+                    }
+                });
+            });
+        },
+        _getGSTEntitySet: function () {
+            try {
+                var gstModel = this.getView().getModel("gstTaxModel");
+                if (!gstModel) return null;
+
+                // Get metadata to find entity sets
+                var metadata = gstModel.getServiceMetadata();
+                if (metadata && metadata.dataServices && metadata.dataServices.schema) {
+                    var schema = metadata.dataServices.schema;
+                    if (schema.entityContainer && schema.entityContainer.entitySet) {
+                        var entitySets = schema.entityContainer.entitySet;
+                        // Look for GST-related entity sets
+                        var gstEntitySets = entitySets.filter(function (es) {
+                            return es.name.includes('GST') ||
+                                es.name.includes('TAX') ||
+                                es.name.includes('YY1') ||
+                                es.entityType.includes('GST');
+                        });
+
+                        if (gstEntitySets.length > 0) {
+                            return "/" + gstEntitySets[0].name;
+                        }
+
+                        // Return first entity set if no GST-specific one found
+                        if (entitySets.length > 0) {
+                            return "/" + entitySets[0].name;
+                        }
+                    }
+                }
+            } catch (error) {
+                console.warn("⚠️ Could not determine GST entity set:", error);
+            }
+            return null;
+        },
+
+        // Add this method to format status messages better
+        _getDisplaySummary: function (eoData, groupedData) {
+            var eoUniqueDocs = new Set();
+            eoData.forEach(item => {
+                var key = `${item.CompanyCode}_${item.AccountingDocument}_${item.FiscalYear}`;
+                eoUniqueDocs.add(key);
+            });
+
+            var docsWithGst = groupedData.filter(doc => doc.HasGSTData).length;
+
+            return {
+                lineItems: eoData.length,
+                uniqueDocuments: groupedData.length,
+                documentsWithGST: docsWithGst,
+                documentsWithoutGST: groupedData.length - docsWithGst,
+                groupingEfficiency: Math.round((eoData.length / Math.max(groupedData.length, 1)) * 100) / 100
+            };
+        },
+
+        // Update _finishDataLoad to use this
+        _finishDataLoad: function (eoResult, gstResult, isLoadMore, totalCount) {
+            this._setLoading(true, "Merging and processing data...", 3, 3);
+
+            console.log(`📊 RAW DATA - EO: ${eoResult.length}, GST: ${gstResult.length}`);
+
+            var mergedItems = this._mergeEOAndGSTData(eoResult, gstResult);
+            var groupedSummaries = this._groupDataByDocument(mergedItems, gstResult);
+
+            var displaySummary = this._getDisplaySummary(eoResult, groupedSummaries);
+
+            var existingData = this.getView().getModel("mergedData").getProperty("/results") || [];
+            var finalData = isLoadMore ? existingData.concat(groupedSummaries) : groupedSummaries;
+
+            this._updateModelsWithData(finalData, eoResult.length, totalCount, displaySummary);
+
+            this._setLoading(false);
+
+            // Clear, informative message
+            var message;
+            if (isLoadMore) {
+                message = `Added ${groupedSummaries.length} more documents (Total: ${finalData.length})`;
+            } else {
+                if (displaySummary.documentsWithGST === 0) {
+                    message = `Loaded ${displaySummary.lineItems} line items into ${displaySummary.uniqueDocuments} documents. ⚠️ No GST data found.`;
+                } else {
+                    message = `Loaded ${displaySummary.lineItems} line items → ${displaySummary.uniqueDocuments} documents (${displaySummary.documentsWithGST} with GST data)`;
+                }
+            }
+
+            MessageToast.show(message);
+
+            this._logDataSummary(eoResult, gstResult, groupedSummaries);
+        },
+
+        _updateModelsWithData: function (finalData, loadedRecords, totalCount, displaySummary) {
+            var mergedDataModel = this.getView().getModel("mergedData");
+            mergedDataModel.setProperty("/results", finalData);
+            mergedDataModel.setProperty("/count", finalData.length);
+            mergedDataModel.setProperty("/totalCount", totalCount);
+            mergedDataModel.setProperty("/originalRecordCount", loadedRecords);
+            mergedDataModel.setProperty("/lastLoadTime", (new Date).toISOString());
+
+            // Store display summary
+            if (displaySummary) {
+                mergedDataModel.setProperty("/displaySummary", displaySummary);
+            }
+
+            var oTable = this.byId("gstTaxTable");
+            if (oTable) {
+                var oBinding = oTable.getBinding("rows");
+                if (oBinding) {
+                    oBinding.refresh();
+                }
+            }
+
+            var hasMore = loadedRecords < totalCount;
+            var paginationModel = this.getView().getModel("pagination");
+            paginationModel.setProperty("/hasMore", hasMore);
+            paginationModel.setProperty("/currentSkip", loadedRecords);
+            paginationModel.setProperty("/totalRecords", totalCount);
+            paginationModel.setProperty("/loadedRecords", loadedRecords);
+        },
         _buildErrorMessage: function (context, error) {
             var message = `${context} loading failed`;
 
@@ -253,33 +430,25 @@ sap.ui.define([
 
             return message;
         },
-        /**
-         * Processes the loaded EO data. If data is found, it extracts document keys
-         * and loads the corresponding GST data.
-         * @param {Object[]} eoResult - The EO data results.
-         * @param {boolean} isLoadMore - Whether this is an additional load.
-         * @returns {Promise<void>}
-         */
+
         _processEOResult: function (eoResult, isLoadMore) {
+            console.log(`📊 Processing ${eoResult.length} EO records`);
             if (eoResult.length === 0) {
                 this._finishDataLoad([], [], isLoadMore, 0);
                 return Promise.resolve();
             }
 
             var documentKeys = this._extractDocumentKeys(eoResult);
+            console.log(`🔑 Extracted ${documentKeys.length} unique document keys`);
+
             this._setLoading(true, `Loading GST data for ${documentKeys.length} documents...`, 2, 3);
             return this._loadGSTDataForDocuments(documentKeys)
                 .then(gstResult => {
+                    console.log(`💰 Loaded ${gstResult.length} GST records`);
                     this._finishDataLoad(eoResult, gstResult, isLoadMore, eoResult.totalCount);
                 });
         },
 
-        /**
-         * Extracts unique document keys (Company Code, Accounting Document, Fiscal Year)
-         * from the EO data.
-         * @param {Object[]} eoData - The EO data.
-         * @returns {Object[]} An array of unique document key objects.
-         */
         _extractDocumentKeys: function (eoData) {
             var keys = [];
             var seenKeys = new Set();
@@ -298,33 +467,30 @@ sap.ui.define([
             return keys;
         },
 
-        /**
-         * Loads GST tax data for a given set of document keys.
-         * @param {Object[]} documentKeys - The document keys to search for.
-         * @returns {Promise<Object[]>} A promise that resolves with the GST data.
-         */
         _loadGSTDataForDocuments: function (documentKeys) {
             return new Promise((resolve, reject) => {
                 var gstModel = this.getView().getModel("gstTaxModel");
                 if (!gstModel) {
-                    // If GST model is not found, resolve with an empty array and proceed.
+                    console.log("ℹ️ GST Model not available, proceeding without GST data");
                     resolve([]);
                     return;
                 }
 
                 var filters = this._buildGSTFiltersForDocuments(documentKeys);
                 var urlParameters = this._buildGSTUrlParameters();
-                var path = "/YY1_GSTTAXAMOUNT_API";
+                var path = "/YY1_GSTTAXAMOUNT_API_CDS";
 
+                console.log(`📤 GST Request for ${documentKeys.length} documents`);
                 gstModel.read(path, {
                     filters: filters,
                     urlParameters: urlParameters,
                     success: data => {
-                        resolve(data.results || []);
+                        var results = data.results || [];
+                        console.log(`✅ GST Data loaded: ${results.length} records`);
+                        resolve(results);
                     },
                     error: error => {
                         console.warn("⚠️ GST Data loading failed, proceeding without GST data:", error);
-                        // Resolve with an empty array to allow the process to continue even if GST data fails.
                         resolve([]);
                     }
                 });
@@ -332,15 +498,10 @@ sap.ui.define([
         },
 
         // --- Filter & URL Parameter Builders ---
-        /**
-         * Builds the OData filter array for the EO service based on the filter bar data.
-         * @returns {sap.ui.model.Filter[]} An array of filters.
-         */
         _buildEOFilters: function () {
             var filters = [];
             var filterData = this.getView().getModel("filterData").getData();
 
-            // Standard filters
             if (filterData.companyCode && filterData.companyCode.trim()) {
                 filters.push(new Filter("CompanyCode", FilterOperator.EQ, filterData.companyCode.trim()));
             }
@@ -354,7 +515,6 @@ sap.ui.define([
                 filters.push(new Filter("PostingDate", FilterOperator.LE, filterData.toDate));
             }
 
-            // Enhanced document range handling
             if (filterData.accountingDocumentRange) {
                 var docFilters = this._buildDocumentRangeFilters(filterData.accountingDocumentRange);
                 if (docFilters.length > 0) {
@@ -362,43 +522,16 @@ sap.ui.define([
                 }
             }
 
-            // If no document range is specified, only show records with a TaxableAmount
-            if (!filterData.accountingDocumentRange?.from && !filterData.accountingDocumentRange?.to) {
-                filters.push(new Filter("TaxableAmount", FilterOperator.NE, "0"));
-            }
+            // 🎯 CRITICAL CHANGE: Always show all documents, not just those with TaxableAmount
+            // Remove this filter to show ALL documents
+            // if (!filterData.accountingDocumentRange?.from && !filterData.accountingDocumentRange?.to) {
+            //     filters.push(new Filter("TaxableAmount", FilterOperator.NE, "0"));
+            // }
 
             console.log("🔍 Built EO filters:", filters);
             return filters;
         },
-        /**
-         * Creates filter for exact document search with multiple format support
-         * @param {string} docNumber - Document number to search
-         * @returns {Filter} Filter for exact document match
-         */
-        _createExactDocumentFilter: function (docNumber) {
-            var exactSearchFilters = [];
 
-            // The OData service defines AccountingDocument as an Edm.String with MaxLength of 10.
-            // To handle various user inputs (e.g., "1" or "0000000001"), we need to ensure the filter
-            // sends the value in a format the backend expects.
-
-            // Always add the zero-padded 10-digit version
-            var paddedDoc10 = docNumber.padStart(10, "0");
-            exactSearchFilters.push(new Filter("AccountingDocument", FilterOperator.EQ, paddedDoc10));
-
-            // Also include the original value if it's different, as the backend might accept it
-            if (paddedDoc10 !== docNumber) {
-                exactSearchFilters.push(new Filter("AccountingDocument", FilterOperator.EQ, docNumber));
-            }
-
-            // Combine all filters with an OR operator to handle different formats
-            return new Filter({ filters: exactSearchFilters, and: false });
-        },
-        /**
-         * Builds document range filters with enhanced logic
-         * @param {Object} docRange - Document range object with from/to properties
-         * @returns {Array} Array of filters for document range
-         */
         _buildDocumentRangeFilters: function (docRange) {
             var filters = [];
             var fromDoc = docRange.from ? docRange.from.trim() : "";
@@ -410,10 +543,8 @@ sap.ui.define([
 
             if (fromDoc && toDoc) {
                 if (fromDoc === toDoc) {
-                    // For exact match, use the more robust _createExactDocumentFilter
                     filters.push(this._createExactDocumentFilter(fromDoc));
                 } else {
-                    // For range, pad both numbers to ensure correct lexicographical comparison
                     filters.push(
                         new Filter("AccountingDocument", FilterOperator.GE, fromDoc.padStart(10, "0"))
                     );
@@ -422,89 +553,38 @@ sap.ui.define([
                     );
                 }
             } else if (fromDoc) {
-                // From document only
                 filters.push(
                     new Filter("AccountingDocument", FilterOperator.GE, fromDoc.padStart(10, "0"))
                 );
             } else if (toDoc) {
-                // To document only
                 filters.push(
                     new Filter("AccountingDocument", FilterOperator.LE, toDoc.padStart(10, "0"))
                 );
             }
             return filters;
         },
-        /**
-         * Creates filters for document range search
-         * @param {string} fromDoc - Start document number
-         * @param {string} toDoc - End document number
-         * @returns {Array} Array of filters for range
-         */
-        _createRangeDocumentFilters: function (fromDoc, toDoc) {
-            var filters = [];
 
-            // Determine the best format to use for range comparison
-            var fromPadded = this._normalizeDocumentNumber(fromDoc);
-            var toPadded = this._normalizeDocumentNumber(toDoc);
+        _createExactDocumentFilter: function (docNumber) {
+            var exactSearchFilters = [];
+            var paddedDoc10 = docNumber.padStart(10, "0");
+            exactSearchFilters.push(new Filter("AccountingDocument", FilterOperator.EQ, paddedDoc10));
 
-            console.log("📋 Document range - From:", fromDoc, "->", fromPadded, "To:", toDoc, "->", toPadded);
+            if (paddedDoc10 !== docNumber) {
+                exactSearchFilters.push(new Filter("AccountingDocument", FilterOperator.EQ, docNumber));
+            }
 
-            filters.push(new Filter("AccountingDocument", FilterOperator.GE, fromPadded));
-            filters.push(new Filter("AccountingDocument", FilterOperator.LE, toPadded));
-
-            return filters;
+            return new Filter({ filters: exactSearchFilters, and: false });
         },
 
-        /**
-         * Creates filter for documents from specified number onwards
-         * @param {string} fromDoc - Start document number
-         * @returns {Filter} Filter for from document
-         */
-        _createFromDocumentFilter: function (fromDoc) {
-            var normalizedDoc = this._normalizeDocumentNumber(fromDoc);
-            console.log("📋 From document filter:", fromDoc, "->", normalizedDoc);
-            return new Filter("AccountingDocument", FilterOperator.GE, normalizedDoc);
-        },
-
-        /**
-         * Creates filter for documents up to specified number
-         * @param {string} toDoc - End document number
-         * @returns {Filter} Filter for to document
-         */
-        _createToDocumentFilter: function (toDoc) {
-            var normalizedDoc = this._normalizeDocumentNumber(toDoc);
-            console.log("📋 To document filter:", toDoc, "->", normalizedDoc);
-            return new Filter("AccountingDocument", FilterOperator.LE, normalizedDoc);
-        },
-
-        /**
-         * Normalizes document number for consistent comparison
-         * @param {string} docNumber - Document number to normalize
-         * @returns {string} Normalized document number
-         */
-        _normalizeDocumentNumber: function (docNumber) {
-            if (!docNumber) return "";
-
-            // For range operations, use 10-digit padding as standard
-            return docNumber.padStart(10, "0");
-        },
-
-        /**
-         * Enhanced validation for document range
-         * @param {Object} filterData - Filter data to validate
-         * @returns {Array} Array of validation errors
-         */
         _validateFilterData: function (filterData) {
             var errors = [];
 
-            // START OF MODIFIED LOGIC
             if (!filterData.companyCode || !filterData.companyCode.trim()) {
                 errors.push("Company Code is mandatory.");
             }
             if (!filterData.fiscalYear || !filterData.fiscalYear.trim()) {
                 errors.push("Fiscal Year is mandatory.");
             }
-            // END OF MODIFIED LOGIC
 
             if (filterData.companyCode && !/^\d{4}$/.test(filterData.companyCode)) {
                 errors.push("Company Code must be 4 digits");
@@ -518,7 +598,6 @@ sap.ui.define([
                 }
             }
 
-            // Enhanced document range validation
             if (filterData.accountingDocumentRange) {
                 var docErrors = this._validateDocumentRange(filterData.accountingDocumentRange);
                 errors.push(...docErrors);
@@ -527,24 +606,17 @@ sap.ui.define([
             return errors;
         },
 
-        /**
-         * Validates document range inputs
-         * @param {Object} docRange - Document range object
-         * @returns {Array} Array of validation errors
-         */
         _validateDocumentRange: function (docRange) {
             var errors = [];
             var fromDoc = docRange.from ? docRange.from.trim() : "";
             var toDoc = docRange.to ? docRange.to.trim() : "";
 
-            // START OF FIX: Enhanced validation to ensure numeric input
             if (fromDoc && !/^\d+$/.test(fromDoc)) {
                 errors.push("From Document must be a numeric value.");
             }
             if (toDoc && !/^\d+$/.test(toDoc)) {
                 errors.push("To Document must be a numeric value.");
             }
-            // END OF FIX
 
             if (fromDoc && toDoc) {
                 var fromNum = parseInt(fromDoc);
@@ -553,196 +625,21 @@ sap.ui.define([
                 if (fromNum > toNum) {
                     errors.push("From Document cannot be greater than To Document.");
                 }
-
-                if (toNum - fromNum > 10000) {
-                    errors.push("Document range is very large (>10,000). Consider using smaller ranges for better performance.");
-                }
-            }
-
-            if (fromDoc && (fromDoc.length > 12 || fromDoc.length < 1)) {
-                errors.push("From Document should be 1-12 digits.");
-            }
-            if (toDoc && (toDoc.length > 12 || toDoc.length < 1)) {
-                errors.push("To Document should be 1-12 digits.");
             }
 
             return errors;
         },
 
-
-        /**
-         * Quick filter helper for single document
-         * @param {string} documentNumber - Single document to search
-         */
-        onQuickFilterSingleDocument: function (documentNumber) {
-            if (!documentNumber) {
-                MessageBox.error("Please provide a document number");
-                return;
-            }
-
-            this.getView().getModel("filterData").setProperty("/accountingDocumentRange", {
-                from: documentNumber,
-                to: documentNumber
-            });
-
-            MessageToast.show(`Filter set for document: ${documentNumber}`);
-        },
-
-        /**
-         * Quick filter helper for document range
-         * @param {string} fromDoc - Start document
-         * @param {string} toDoc - End document
-         */
-        onQuickFilterDocumentRange: function (fromDoc, toDoc) {
-            if (!fromDoc && !toDoc) {
-                MessageBox.error("Please provide at least one document number");
-                return;
-            }
-
-            this.getView().getModel("filterData").setProperty("/accountingDocumentRange", {
-                from: fromDoc || "",
-                to: toDoc || ""
-            });
-
-            var message = fromDoc && toDoc ?
-                `Filter set for documents: ${fromDoc} to ${toDoc}` :
-                fromDoc ? `Filter set from document: ${fromDoc}` :
-                    `Filter set up to document: ${toDoc}`;
-
-            MessageToast.show(message);
-        },
-
-        /**
-         * Clear document range filter
-         */
-        onClearDocumentRange: function () {
-            this.getView().getModel("filterData").setProperty("/accountingDocumentRange", {
-                from: "",
-                to: ""
-            });
-            MessageToast.show("Document range filter cleared");
-        },
-
-        /**
-         * Enhanced document search dialog with better UX
-         */
-        onSearchDocumentRange: function () {
-            if (!this._oDocumentRangeDialog) {
-                this._oDocumentRangeDialog = new sap.m.Dialog({
-                    title: "Set Document Range",
-                    type: "Message",
-                    content: [
-                        new sap.m.VBox({
-                            items: [
-                                new sap.m.Label({ text: "From Document Number:" }),
-                                new sap.m.Input({
-                                    id: "rangeFromDocument",
-                                    placeholder: "e.g., 1000000001 or 1",
-                                    maxLength: 12,
-                                    width: "300px",
-                                    type: "Number"
-                                }).addStyleClass("sapUiSmallMarginTop"),
-
-                                new sap.m.Label({ text: "To Document Number:" }).addStyleClass("sapUiMediumMarginTop"),
-                                new sap.m.Input({
-                                    id: "rangeToDocument",
-                                    placeholder: "e.g., 1000000100 or 100",
-                                    maxLength: 12,
-                                    width: "300px",
-                                    type: "Number"
-                                }).addStyleClass("sapUiSmallMarginTop"),
-
-                                new sap.m.FormattedText({
-                                    htmlText: "<p><strong>Tips:</strong></p>" +
-                                        "<ul>" +
-                                        "<li>Leave 'To' empty to search from a document onwards</li>" +
-                                        "<li>Leave 'From' empty to search up to a document</li>" +
-                                        "<li>Use same number in both fields for exact match</li>" +
-                                        "<li>System handles different number formats automatically</li>" +
-                                        "</ul>"
-                                }).addStyleClass("sapUiMediumMarginTop")
-                            ]
-                        }).addStyleClass("sapUiMediumMargin")
-                    ],
-                    buttons: [
-                        new sap.m.Button({
-                            text: "Apply Range",
-                            type: "Emphasized",
-                            press: this._applyDocumentRange.bind(this)
-                        }),
-                        new sap.m.Button({
-                            text: "Clear Range",
-                            press: this._clearDialogRange.bind(this)
-                        }),
-                        new sap.m.Button({
-                            text: "Cancel",
-                            press: () => this._oDocumentRangeDialog.close()
-                        })
-                    ]
-                });
-                this.getView().addDependent(this._oDocumentRangeDialog);
-            }
-
-            // Pre-fill current values
-            var currentRange = this.getView().getModel("filterData").getProperty("/accountingDocumentRange");
-            if (currentRange) {
-                sap.ui.getCore().byId("rangeFromDocument").setValue(currentRange.from || "");
-                sap.ui.getCore().byId("rangeToDocument").setValue(currentRange.to || "");
-            }
-
-            this._oDocumentRangeDialog.open();
-        },
-
-        /**
-         * Apply document range from dialog
-         */
-        _applyDocumentRange: function () {
-            var fromDoc = sap.ui.getCore().byId("rangeFromDocument").getValue().trim();
-            var toDoc = sap.ui.getCore().byId("rangeToDocument").getValue().trim();
-
-            // Validate input
-            var errors = this._validateDocumentRange({ from: fromDoc, to: toDoc });
-            if (errors.length > 0) {
-                MessageBox.error("Validation errors:\n" + errors.join("\n"));
-                return;
-            }
-
-            if (!fromDoc && !toDoc) {
-                MessageBox.error("Please enter at least one document number");
-                return;
-            }
-
-            // Apply the range
-            this.onQuickFilterDocumentRange(fromDoc, toDoc);
-            this._oDocumentRangeDialog.close();
-        },
-
-        /**
-         * Clear range in dialog
-         */
-        _clearDialogRange: function () {
-            sap.ui.getCore().byId("rangeFromDocument").setValue("");
-            sap.ui.getCore().byId("rangeToDocument").setValue("");
-            this.onClearDocumentRange();
-        },
-        /**
-         * Builds the OData filter array for the GST service based on document keys.
-         * This handles both single document searches and multi-document searches (batch loading).
-         * @param {Object[]} documentKeys - The list of document keys.
-         * @returns {sap.ui.model.Filter[]} An array of filters.
-         */
         _buildGSTFiltersForDocuments: function (documentKeys) {
             var filters = [];
             if (documentKeys.length === 0) return filters;
 
             if (documentKeys.length === 1) {
-                // For a single document, use AND filters
                 var key = documentKeys[0];
                 filters.push(new Filter("CompanyCode", FilterOperator.EQ, key.CompanyCode));
                 filters.push(new Filter("AccountingDocument", FilterOperator.EQ, key.AccountingDocument));
                 filters.push(new Filter("FiscalYear", FilterOperator.EQ, key.FiscalYear));
             } else {
-                // For multiple documents, build a large OR filter of ANDed key combinations
                 var orFilters = documentKeys.map(key => new Filter({
                     filters: [
                         new Filter("CompanyCode", FilterOperator.EQ, key.CompanyCode),
@@ -751,7 +648,7 @@ sap.ui.define([
                     ],
                     and: true
                 }));
-                // OData URLs have a character limit, so we cap the number of filters
+
                 if (orFilters.length > 100) {
                     console.warn("⚠️ Too many documents for single GST query. Capping at 100.");
                     orFilters = orFilters.slice(0, 100);
@@ -764,12 +661,6 @@ sap.ui.define([
             return filters;
         },
 
-        /**
-         * Creates OData URL parameters for the EO service, including select fields, pagination, and sorting.
-         * @param {number} skip - The number of records to skip.
-         * @param {number} top - The number of records to retrieve.
-         * @returns {Object} A key-value map of URL parameters.
-         */
         _buildEOUrlParameters: function (skip, top) {
             var params = {
                 $select: this._getEOSelectFields(),
@@ -780,26 +671,21 @@ sap.ui.define([
             if (skip > 0) {
                 params["$skip"] = skip;
             }
+            console.log("📋 EO URL Parameters:", params);
             return params;
         },
 
-        /**
-         * Creates OData URL parameters for the GST service.
-         * @returns {Object} A key-value map of URL parameters.
-         */
         _buildGSTUrlParameters: function () {
-            return {
+            var params = {
                 $select: this._getGSTSelectFields(),
                 $top: 5000,
                 $orderby: "CompanyCode asc,AccountingDocument asc,FiscalYear asc,TaxItem asc",
                 $inlinecount: "allpages"
             };
+            console.log("📋 GST URL Parameters:", params);
+            return params;
         },
 
-        /**
-         * Returns a comma-separated string of fields to select from the EO service.
-         * @returns {string} The list of selected fields.
-         */
         _getEOSelectFields: function () {
             return "ID,CompanyCode,AccountingDocument,Ledger,FiscalYear,LedgerGLLineItem," +
                 "PostingDate,DocumentDate,TransactionCurrency,Customer,CustomerName," +
@@ -809,10 +695,6 @@ sap.ui.define([
                 "TransactionTypeDetermination,AccountingDocumentTypeName";
         },
 
-        /**
-         * Returns a comma-separated string of fields to select from the GST service.
-         * @returns {string} The list of selected fields.
-         */
         _getGSTSelectFields: function () {
             return "CompanyCode,AccountingDocument,FiscalYear,TaxItem,TaxItemUUID," +
                 "TaxCode,TaxBaseAmountInTransCrcy,TaxAmountInTransCrcy," +
@@ -820,47 +702,51 @@ sap.ui.define([
         },
 
         // --- Data Merging & Finalization ---
-        /**
-         * Merges EO and GST data WITHOUT calculating tax totals at line item level
-         * @param {Object[]} eoData - The EO data (multiple line items per document)
-         * @param {Object[]} gstData - The GST data (tax items per document)
-         * @returns {Object[]} An array of merged data objects
-         */
         _mergeEOAndGSTData: function (eoData, gstData) {
             console.log("🔄 Merging EO and GST data...");
             console.log("📊 EO Records:", eoData.length);
             console.log("💰 GST Records:", gstData.length);
 
-            // First, group GST data by document (not by line item)
             var gstDataByDoc = {};
             gstData.forEach(gstItem => {
-                var key = `${gstItem.CompanyCode}_${gstItem.AccountingDocument}_${gstItem.FiscalYear}`;
-                if (!gstDataByDoc[key]) {
-                    gstDataByDoc[key] = [];
-                }
-                gstDataByDoc[key].push(gstItem);
+                var keys = [
+                    `${gstItem.CompanyCode}_${gstItem.AccountingDocument}_${gstItem.FiscalYear}`,
+                    `${gstItem.CompanyCode}_${String(gstItem.AccountingDocument).padStart(10, '0')}_${gstItem.FiscalYear}`,
+                    `${gstItem.CompanyCode}_${String(gstItem.AccountingDocument).replace(/^0+/, '')}_${gstItem.FiscalYear}`
+                ];
+
+                keys.forEach(key => {
+                    if (!gstDataByDoc[key]) {
+                        gstDataByDoc[key] = [];
+                    }
+                    gstDataByDoc[key].push(gstItem);
+                });
             });
 
             console.log("🗂️ GST Data grouped by documents:", Object.keys(gstDataByDoc).length);
 
-            // Process each EO line item - do NOT calculate tax amounts here
             var mergedData = eoData.map(eoItem => {
-                var key = `${eoItem.CompanyCode}_${eoItem.AccountingDocument}_${eoItem.FiscalYear}`;
-                var relatedGstItems = gstDataByDoc[key] || [];
+                var possibleKeys = [
+                    `${eoItem.CompanyCode}_${eoItem.AccountingDocument}_${eoItem.FiscalYear}`,
+                    `${eoItem.CompanyCode}_${String(eoItem.AccountingDocument).padStart(10, '0')}_${eoItem.FiscalYear}`,
+                    `${eoItem.CompanyCode}_${String(eoItem.AccountingDocument).replace(/^0+/, '')}_${eoItem.FiscalYear}`
+                ];
+
+                var relatedGstItems = [];
+                for (var key of possibleKeys) {
+                    if (gstDataByDoc[key]) {
+                        relatedGstItems = gstDataByDoc[key];
+                        break;
+                    }
+                }
 
                 var taxableAmount = Math.abs(parseFloat(eoItem.TaxableAmount || 0));
-
-                console.log(`📋 Processing EO Line: ${eoItem.AccountingDocument}-${eoItem.LedgerGLLineItem}, Taxable: ${taxableAmount}`);
 
                 return {
                     ...eoItem,
                     TaxableAmount: taxableAmount,
-
-                    // 🎯 KEY CHANGE: Store GST items as reference only, don't calculate here
                     _hasGstData: relatedGstItems.length > 0,
-                    _documentKey: key,
-
-                    // Store basic info for UI display
+                    _documentKey: possibleKeys[0],
                     TaxCodes: [...new Set(relatedGstItems.map(item => item.TaxCode).filter(Boolean))],
                     HasGSTData: relatedGstItems.length > 0,
                     DocumentStatus: this._determineDocumentStatus(eoItem),
@@ -868,17 +754,13 @@ sap.ui.define([
                 };
             });
 
+            console.log(`✅ Merged ${mergedData.length} items (${mergedData.filter(m => m._hasGstData).length} with GST data)`);
             return mergedData;
         },
-        /**
-         * Groups merged data by document and calculates tax amounts ONCE per document
-         * @param {Object[]} mergedData - Array of merged EO line items with GST references
-         * @returns {Object[]} Array of document-level summaries
-         */
+
         _groupDataByDocument: function (mergedData, gstData) {
             console.log("📊 Grouping data by document with corrected tax calculation...");
 
-            // First, create a clean GST lookup by document
             var gstDataByDoc = {};
             gstData.forEach(gstItem => {
                 var key = `${gstItem.CompanyCode}_${gstItem.AccountingDocument}_${gstItem.FiscalYear}`;
@@ -890,19 +772,14 @@ sap.ui.define([
 
             var groupedData = {};
 
-            // Group all line items by document
             mergedData.forEach(item => {
                 var docKey = `${item.CompanyCode}-${item.FiscalYear}-${item.AccountingDocument}`;
 
                 if (!groupedData[docKey]) {
-                    // Initialize document group
                     groupedData[docKey] = {
-                        // Document identifiers
                         CompanyCode: item.CompanyCode,
                         FiscalYear: item.FiscalYear,
                         AccountingDocument: item.AccountingDocument,
-
-                        // Document properties (take from first line item)
                         AccountingDocumentType_1: item.AccountingDocumentType_1,
                         AccountingDocumentTypeName_1: item.AccountingDocumentTypeName_1,
                         IsReversal: item.IsReversal,
@@ -916,40 +793,36 @@ sap.ui.define([
                         TransactionCurrency: item.TransactionCurrency,
                         PostingDate: item.PostingDate,
                         DocumentDate: item.DocumentDate,
+                        Ledger: item.Ledger,
+                        LedgerGLLineItem: item.LedgerGLLineItem,
+                        AccountingDocumentTypeName: item.AccountingDocumentTypeName,
+                        CompanyCodeCurrency: item.CompanyCodeCurrency,
+                        TransactionTypeDetermination: item.TransactionTypeDetermination,
 
-                        // Accumulated values
                         TaxableAmount: 0,
                         RecordCount: 0,
                         TaxCodes: new Set(),
                         HasGSTData: false,
 
-                        // Initialize tax amounts to zero - will calculate once
                         TotalTaxAmount: 0,
                         TotalTaxBaseAmount: 0,
                         TaxItemCount: 0,
                         GrandTotal: 0,
 
-                        // Track if we've calculated taxes for this document
                         _taxCalculated: false,
                         _documentKey: item._documentKey
                     };
                 }
 
                 var group = groupedData[docKey];
-
-                // Accumulate EO line item values
                 group.TaxableAmount += item.TaxableAmount;
                 group.RecordCount += 1;
                 group.HasGSTData = group.HasGSTData || item.HasGSTData;
-
-                // Collect tax codes
                 item.TaxCodes.forEach(taxCode => group.TaxCodes.add(taxCode));
 
-                // 🎯 CRITICAL: Calculate GST amounts ONLY ONCE per document
                 if (!group._taxCalculated && item._hasGstData) {
                     var documentGstItems = gstDataByDoc[item._documentKey] || [];
 
-                    // Calculate tax amounts from actual GST data
                     group.TotalTaxAmount = documentGstItems.reduce((sum, gstItem) => {
                         var taxAmount = Math.abs(parseFloat(gstItem.TaxAmountInTransCrcy || 0));
                         return sum + taxAmount;
@@ -961,35 +834,22 @@ sap.ui.define([
                     }, 0);
 
                     group.TaxItemCount = documentGstItems.length;
-                    group._taxCalculated = true; // Mark as calculated
-
-                    console.log(`💰 Document ${group.AccountingDocument} Tax Calculation (ONCE):`);
-                    console.log(`   🏷️ GST Items: ${group.TaxItemCount}`);
-                    console.log(`   💸 Total Tax: ${group.TotalTaxAmount}`);
-                    console.log(`   📊 Tax Base: ${group.TotalTaxBaseAmount}`);
+                    group._taxCalculated = true;
                 }
-
-                console.log(`📝 Document ${item.AccountingDocument}: Line ${item.LedgerGLLineItem}, Running EO Total: ${group.TaxableAmount}`);
             });
 
-            // Final calculation and cleanup
             Object.values(groupedData).forEach(group => {
-                // Calculate grand total (EO taxable amount + GST tax amount)
                 group.GrandTotal = group.TaxableAmount + group.TotalTaxAmount;
 
-                console.log(`🎯 Document ${group.AccountingDocument} FINAL TOTALS:`);
-                console.log(`   📋 EO Line Items: ${group.RecordCount}`);
-                console.log(`   💵 EO Taxable Amount: ${group.TaxableAmount}`);
-                console.log(`   💸 GST Tax Amount: ${group.TotalTaxAmount}`);
-                console.log(`   📊 GST Base Amount: ${group.TotalTaxBaseAmount}`);
-                console.log(`   🎯 Grand Total: ${group.GrandTotal}`);
+                // 🎯 CRITICAL: Ensure all documents show, even with zero totals
+                if (group.TaxableAmount === 0 && !group.HasGSTData) {
+                    console.log(`⚠️ Document ${group.AccountingDocument} has zero taxable amount and no GST data`);
+                }
 
-                // Clean up temporary fields
                 delete group._taxCalculated;
                 delete group._documentKey;
             });
 
-            // Convert to array and finalize
             var groupedArray = Object.values(groupedData).map(group => ({
                 ...group,
                 TaxCodes: Array.from(group.TaxCodes),
@@ -999,117 +859,201 @@ sap.ui.define([
                 GrandTotal: Math.round(group.GrandTotal * 100) / 100
             }));
 
-            // Sort for consistent display
             groupedArray.sort((a, b) => {
                 if (a.CompanyCode !== b.CompanyCode) return a.CompanyCode.localeCompare(b.CompanyCode);
                 if (a.FiscalYear !== b.FiscalYear) return b.FiscalYear.localeCompare(a.FiscalYear);
                 return a.AccountingDocument.localeCompare(b.AccountingDocument);
             });
 
-            console.log(`✅ Grouped ${mergedData.length} line items into ${groupedArray.length} document summaries with corrected tax calculations`);
+            console.log(`✅ Grouped ${mergedData.length} line items into ${groupedArray.length} document summaries`);
             return groupedArray;
         },
 
-
-        /**
-         * Updates the `mergedData` and `pagination` models with the new data, triggering a table refresh.
-         * @param {Object[]} finalData - The final array of data to display.
-         * @param {number} loadedRecords - The number of records loaded in the last request.
-         * @param {number} totalCount - The total count of records available on the backend.
-         */
         _updateModelsWithData: function (finalData, loadedRecords, totalCount) {
             var mergedDataModel = this.getView().getModel("mergedData");
-            mergedDataModel.setData({
-                results: finalData,
-                count: finalData.length,
-                totalCount: totalCount,
-                originalRecordCount: loadedRecords,
-                lastLoadTime: (new Date).toISOString()
-            });
-            mergedDataModel.refresh(true);
+            mergedDataModel.setProperty("/results", finalData);
+            mergedDataModel.setProperty("/count", finalData.length);
+            mergedDataModel.setProperty("/totalCount", totalCount);
+            mergedDataModel.setProperty("/originalRecordCount", loadedRecords);
+            mergedDataModel.setProperty("/lastLoadTime", (new Date).toISOString());
+
+            var oTable = this.byId("gstTaxTable");
+            if (oTable) {
+                var oBinding = oTable.getBinding("rows");
+                if (oBinding) {
+                    oBinding.refresh();
+                }
+            }
 
             var hasMore = loadedRecords < totalCount;
             var paginationModel = this.getView().getModel("pagination");
-            paginationModel.setData({
-                hasMore: hasMore,
-                currentSkip: loadedRecords,
-                pageSize: this.getView().getModel("filterData").getProperty("/pagingTop") || 500,
-                totalRecords: totalCount,
-                loadedRecords: loadedRecords
-            });
+            paginationModel.setProperty("/hasMore", hasMore);
+            paginationModel.setProperty("/currentSkip", loadedRecords);
+            paginationModel.setProperty("/totalRecords", totalCount);
+            paginationModel.setProperty("/loadedRecords", loadedRecords);
         },
 
-        /**
-         * Finalizes the data load process by merging data, updating models, and showing a message toast.
-         * @param {Object[]} eoResult - The EO data results.
-         * @param {Object[]} gstResult - The GST data results.
-         * @param {boolean} isLoadMore - Flag for pagination.
-         * @param {number} totalCount - The total number of records available.
-         */
         _finishDataLoad: function (eoResult, gstResult, isLoadMore, totalCount) {
             this._setLoading(true, "Merging and processing data...", 3, 3);
 
-            // 🎯 KEY CHANGE: Pass GST data to grouping method
-            var mergedItems = this._mergeEOAndGSTData(eoResult, gstResult);
-            var groupedSummaries = this._groupDataByDocument(mergedItems, gstResult); // Pass GST data here
+            console.log(`📊 RAW DATA - EO: ${eoResult.length}, GST: ${gstResult.length}`);
 
-            // Get existing data if loading more, otherwise start fresh
+            var mergedItems = this._mergeEOAndGSTData(eoResult, gstResult);
+            console.log(`🔗 Merged items: ${mergedItems.length}`);
+
+            var groupedSummaries = this._groupDataByDocument(mergedItems, gstResult);
+            console.log(`📦 Grouped summaries: ${groupedSummaries.length}`);
+
             var existingData = this.getView().getModel("mergedData").getProperty("/results") || [];
             var finalData = isLoadMore ? existingData.concat(groupedSummaries) : groupedSummaries;
 
-            // Update models
-            var originalRecordCount = isLoadMore ?
-                this.getView().getModel("pagination").getProperty("/loadedRecords") + eoResult.length :
-                eoResult.length;
+            console.log(`📈 Final data: ${finalData.length} groups, Existing: ${existingData.length}`);
 
-            this._updateModelsWithData(finalData, originalRecordCount, totalCount);
+            this._updateModelsWithData(finalData, eoResult.length, totalCount);
 
             this._setLoading(false);
+
+            // In _finishDataLoad method, change the message:
             var message = isLoadMore ?
-                `Loaded ${eoResult.length} additional records, grouped into ${groupedSummaries.length} summaries` :
-                `Successfully loaded ${eoResult.length} records, grouped into ${groupedSummaries.length} document summaries`;
+                `Loaded ${groupedSummaries.length} more documents` :
+                `Loaded ${groupedSummaries.length} documents`;
+
             MessageToast.show(message);
+
+            this._logDataSummary(eoResult, gstResult, groupedSummaries);
         },
-        // ===================  GING METHOD ===================
-        // Add this method to help debug calculation issues:
 
-        /**
-         * Debugs the calculation for a specific document.
-         * @param {string} documentNumber - The document number to debug.
-         */
-        debugDocumentCalculation: function (documentNumber) {
-            console.group(`🔬 Debug Calculation for Document: ${documentNumber}`);
+        _logDataSummary: function (eoData, gstData, groupedData) {
+            console.group("📊 DATA PROCESSING SUMMARY");
 
-            var data = this.getView().getModel("mergedData").getData();
-            var document = data.results.find(doc => doc.AccountingDocument === documentNumber);
-
-            if (!document) {
-                console.log("❌ Document not found in current results");
-                console.groupEnd();
-                return;
-            }
-
-            console.log("📊 Document Summary:", {
-                accountingDocument: document.AccountingDocument,
-                companyCode: document.CompanyCode,
-                fiscalYear: document.FiscalYear,
-                recordCount: document.RecordCount,
-                taxableAmount: document.TaxableAmount,
-                totalTaxAmount: document.TotalTaxAmount,
-                totalTaxBaseAmount: document.TotalTaxBaseAmount,
-                grandTotal: document.GrandTotal,
-                taxItemCount: document.TaxItemCount,
-                hasGSTData: document.HasGSTData
+            var eoUniqueDocs = new Set();
+            eoData.forEach(item => {
+                var key = `${item.CompanyCode}_${item.AccountingDocument}_${item.FiscalYear}`;
+                eoUniqueDocs.add(key);
             });
+
+            var gstUniqueDocs = new Set();
+            gstData.forEach(item => {
+                var key = `${item.CompanyCode}_${item.AccountingDocument}_${item.FiscalYear}`;
+                gstUniqueDocs.add(key);
+            });
+
+            var docsWithGst = new Set();
+            groupedData.forEach(doc => {
+                if (doc.HasGSTData) {
+                    var key = `${doc.CompanyCode}_${doc.AccountingDocument}_${doc.FiscalYear}`;
+                    docsWithGst.add(key);
+                }
+            });
+
+            console.log(`📋 EO Data: ${eoData.length} line items, ${eoUniqueDocs.size} unique documents`);
+            console.log(`💰 GST Data: ${gstData.length} tax items, ${gstUniqueDocs.size} unique documents`);
+            console.log(`📦 Grouped: ${groupedData.length} document summaries`);
+            console.log(`✅ With GST Data: ${docsWithGst.size} documents`);
+            console.log(`❌ Without GST Data: ${groupedData.length - docsWithGst.size} documents`);
+
+            // Calculate totals
+            var totalTaxable = groupedData.reduce((sum, doc) => sum + (doc.TaxableAmount || 0), 0);
+            var totalTax = groupedData.reduce((sum, doc) => sum + (doc.TotalTaxAmount || 0), 0);
+            var grandTotal = groupedData.reduce((sum, doc) => sum + (doc.GrandTotal || 0), 0);
+
+            console.log(`💰 Financial Totals:`);
+            console.log(`   Taxable Amount: ${totalTaxable.toFixed(2)}`);
+            console.log(`   Tax Amount: ${totalTax.toFixed(2)}`);
+            console.log(`   Grand Total: ${grandTotal.toFixed(2)}`);
+
+            if (groupedData.length - docsWithGst.size > 0) {
+                console.log("📝 Documents without GST data:");
+                groupedData.forEach(doc => {
+                    if (!doc.HasGSTData) {
+                        console.log(`   ${doc.CompanyCode}-${doc.AccountingDocument}-${doc.FiscalYear}: Taxable=${doc.TaxableAmount}`);
+                    }
+                });
+            }
 
             console.groupEnd();
         },
-        // --- Event Handlers ---
 
-        /**
-         * Handles the "View Details" button press to open the row details fragment.
-         * @param {sap.ui.base.Event} oEvent The button press event.
-         */
+        // --- Infinite Scrolling Methods ---
+        _initScrollListener: function () {
+            setTimeout(function () {
+                this._attachScrollListener();
+            }.bind(this), 1000);
+        },
+
+        _attachScrollListener: function () {
+            var oTable = this.byId("gstTaxTable");
+            if (!oTable) {
+                setTimeout(this._attachScrollListener.bind(this), 500);
+                return;
+            }
+
+            var oScrollContainer = oTable.getDomRef("sapUiTableCnt");
+            if (oScrollContainer && !this._scrollListenerAttached) {
+                this._boundScrollHandler = this._handleScroll.bind(this);
+                oScrollContainer.addEventListener("scroll", this._boundScrollHandler);
+                this._scrollListenerAttached = true;
+                console.log("✅ Scroll listener attached");
+            }
+        },
+
+        _handleScroll: function (oEvent) {
+            if (this._isLoadingMore || !this._scrollListenerAttached) {
+                return;
+            }
+
+            var oTable = this.byId("gstTaxTable");
+            if (!oTable) return;
+
+            var oScrollContainer = oTable.getDomRef("sapUiTableCnt");
+            if (!oScrollContainer) return;
+
+            var scrollTop = oScrollContainer.scrollTop;
+            var scrollHeight = oScrollContainer.scrollHeight;
+            var clientHeight = oScrollContainer.clientHeight;
+            var scrollBottom = scrollHeight - scrollTop - clientHeight;
+
+            // Load more when within 200px of bottom
+            if (scrollBottom < 200) {
+                var paginationData = this.getView().getModel("pagination").getData();
+
+                if (paginationData.hasMore) {
+                    this._isLoadingMore = true;
+                    console.log("🔄 Loading more data (scroll position: " + scrollBottom + "px from bottom)");
+
+                    this._setLoading(true, "Loading more data...");
+                    this._loadData(true, paginationData.currentSkip);
+                }
+            }
+        },
+
+        _cleanupScrollListener: function () {
+            var oTable = this.byId("gstTaxTable");
+            if (oTable && this._boundScrollHandler) {
+                var oScrollContainer = oTable.getDomRef("sapUiTableCnt");
+                if (oScrollContainer) {
+                    oScrollContainer.removeEventListener("scroll", this._boundScrollHandler);
+                }
+                this._scrollListenerAttached = false;
+                console.log("✅ Scroll listener cleaned up");
+            }
+        },
+
+        // Add this to onInit
+        onInit: function () {
+            console.log("🚀 GST Tax Report Controller initializing...");
+            this._initializeModels();
+            this._validateConfiguration();
+
+            // Initialize scroll listener
+            this.getView().addEventDelegate({
+                onAfterRendering: this._initScrollListener.bind(this)
+            });
+
+            console.log("✅ Controller initialized successfully");
+        },
+
+        // --- Event Handlers ---
         onViewRowDetails: function (oEvent) {
             var oContext = oEvent.getSource().getBindingContext("mergedData");
             if (!oContext) {
@@ -1117,58 +1061,38 @@ sap.ui.define([
                 return;
             }
 
-            // Check if the dialog instance already exists.
             if (!this._oRowDetailsDialog) {
-                // If not, load the fragment asynchronously.
-                // The dialog control is only available inside the 'then' block.
                 sap.ui.core.Fragment.load({
                     name: "gsttax.view.fragments.RowDetails",
                     controller: this
                 }).then(function (oDialog) {
-                    // Assign the loaded dialog control to the controller property.
                     this._oRowDetailsDialog = oDialog;
                     this.getView().addDependent(this._oRowDetailsDialog);
-
-                    // Now that the dialog is loaded and ready, open it.
                     this._openRowDetailsDialog(oContext);
                 }.bind(this));
             } else {
-                // If the dialog already exists, just open it with the new context.
                 this._openRowDetailsDialog(oContext);
             }
         },
 
-        /**
-         * A private helper method to open the dialog and set the context.
-         * This method is called once the dialog is guaranteed to be ready.
-         * @param {sap.ui.model.Context} oContext The binding context of the selected row.
-         */
         _openRowDetailsDialog: function (oContext) {
-            // This is the correct place to call setBindingContext, after the dialog object has been created.
             this._oRowDetailsDialog.setBindingContext(oContext, "mergedData");
             this._oRowDetailsDialog.open();
         },
 
-        /**
-         * Handles the close button press in the row details fragment.
-         */
         onCloseDetailsDialog: function () {
             if (this._oRowDetailsDialog) {
                 this._oRowDetailsDialog.close();
             }
         },
-        /**
-         * Handles the "Load Data" button press. Confirms if no filters are set to prevent large data loads.
-         */
+
         onLoadData: function () {
             var filterData = this.getView().getModel("filterData").getData();
 
-            // START OF NEW MANDATORY CHECK
             if (!filterData.companyCode || !filterData.fiscalYear) {
                 MessageBox.error("Company Code and Fiscal Year are mandatory for data selection. Please enter these values.");
-                return; // Stop the function
+                return;
             }
-            // END OF NEW MANDATORY CHECK
 
             if (!filterData.fromDate && !filterData.toDate && !filterData.accountingDocumentRange?.from) {
                 MessageBox.confirm("Only Company Code and Fiscal Year are specified. This may load a large amount of data. Continue?", {
@@ -1184,9 +1108,6 @@ sap.ui.define([
             }
         },
 
-        /**
-         * Clears all filters in the filter bar and the loaded table data.
-         */
         onClearFilters: function () {
             this.getView().getModel("filterData").setData({
                 companyCode: "",
@@ -1210,9 +1131,6 @@ sap.ui.define([
             MessageToast.show("Filters cleared");
         },
 
-        /**
-         * Handles the "Test Connection" button press to verify service connectivity.
-         */
         onTestConnection: function () {
             console.group("🔬 Testing Data Service Connection");
             var eoModel = this.getView().getModel();
@@ -1222,7 +1140,7 @@ sap.ui.define([
                 return;
             }
 
-            var filters = [new Filter("TaxableAmount", FilterOperator.NE, "0")];
+            var filters = [new Filter("CompanyCode", FilterOperator.EQ, "1000")];
             var urlParameters = {
                 $select: "CompanyCode,AccountingDocument,FiscalYear,TaxableAmount",
                 $top: 5,
@@ -1230,7 +1148,7 @@ sap.ui.define([
             };
 
             this._setLoading(true, "Testing connection...");
-            eoModel.read("/YY1_EO_ODATA_API", {
+            eoModel.read("/YY1_EO_ODATA_API_CDS", {
                 filters: filters,
                 urlParameters: urlParameters,
                 success: data => {
@@ -1259,21 +1177,17 @@ sap.ui.define([
             });
         },
 
-        /**
-         * Handles the "Load More" button press to load the next page of data.
-         */
         onLoadMoreData: function () {
             var paginationData = this.getView().getModel("pagination").getData();
             if (!paginationData.hasMore) {
                 MessageToast.show("No more data to load");
                 return;
             }
+
+            this._setLoading(true, "Loading more data...");
             this._loadData(true, paginationData.currentSkip);
         },
 
-        /**
-         * Handles the "Load All" button press, confirming with the user before loading all remaining data.
-         */
         onLoadAllData: function () {
             var paginationData = this.getView().getModel("pagination").getData();
             if (!paginationData.hasMore) {
@@ -1290,22 +1204,16 @@ sap.ui.define([
             });
         },
 
-        /**
-         * Sets the pagingTop to load all remaining records and triggers a data load.
-         */
         _loadAllRemainingData: function () {
             var paginationData = this.getView().getModel("pagination").getData();
             var remainingRecords = paginationData.totalRecords - paginationData.loadedRecords;
             if (remainingRecords > 0) {
                 this.getView().getModel("filterData").setProperty("/pagingTop", remainingRecords);
+                this._setLoading(true, "Loading all remaining data...");
                 this._loadData(true, paginationData.loadedRecords);
             }
         },
-
-        /**
-         * Consolidated quick filter method for different time periods
-         * @param {string} period - "currentMonth", "currentQuarter", "currentYear", "lastMonth"
-         */
+        // --- Quick Filter Methods ---
         onQuickFilterTimePeriod: function (period) {
             var today = new Date();
             var firstDay, lastDay, fiscalYear;
@@ -1342,7 +1250,7 @@ sap.ui.define([
             }
 
             this.getView().getModel("filterData").setData({
-                companyCode: "",
+                companyCode: this.getView().getModel("filterData").getProperty("/companyCode") || "",
                 fiscalYear: fiscalYear.toString(),
                 fromDate: firstDay,
                 toDate: lastDay,
@@ -1353,7 +1261,12 @@ sap.ui.define([
             });
 
             MessageToast.show(`Filter set to ${period.replace(/([A-Z])/g, ' $1').toLowerCase()}`);
+
+            setTimeout(() => {
+                this._loadData(false, 0);
+            }, 500);
         },
+
         onQuickFilterCurrentMonth: function () {
             this.onQuickFilterTimePeriod("currentMonth");
         },
@@ -1369,9 +1282,29 @@ sap.ui.define([
         onQuickFilterLastMonth: function () {
             this.onQuickFilterTimePeriod("lastMonth");
         },
-        /**
-         * Opens the "Search Exact Document" dialog.
-         */
+
+        onQuickFilterPreviousYear: function () {
+            var currentYear = new Date().getFullYear();
+            var previousYear = (currentYear - 1).toString();
+
+            this.getView().getModel("filterData").setData({
+                companyCode: this.getView().getModel("filterData").getProperty("/companyCode") || "",
+                fiscalYear: previousYear,
+                fromDate: new Date(previousYear, 0, 1),
+                toDate: new Date(previousYear, 11, 31),
+                accountingDocumentRange: { from: "", to: "" },
+                pagingTop: 500,
+                enableBatchLoading: true,
+                groupByEnabled: true
+            });
+
+            MessageToast.show(`Filter set to previous fiscal year: ${previousYear}`);
+
+            setTimeout(() => {
+                this._loadData(false, 0);
+            }, 500);
+        },
+
         onSearchExactDocument: function () {
             if (!this._oDocumentSearchDialog) {
                 this._oDocumentSearchDialog = new sap.m.Dialog({
@@ -1407,10 +1340,6 @@ sap.ui.define([
             this._oDocumentSearchDialog.open();
         },
 
-        /**
-         * Performs the exact document search using the dialog inputs.
-         * Sets filters and triggers a data load.
-         */
         _performExactDocumentSearch: function () {
             var companyCode = sap.ui.getCore().byId("exactSearchCompanyCode").getValue().trim();
             var documentNumber = sap.ui.getCore().byId("exactSearchDocument").getValue().trim();
@@ -1421,7 +1350,6 @@ sap.ui.define([
                 return;
             }
 
-            // Clear existing data and set the new filters
             this.getView().getModel("mergedData").setData({
                 results: [],
                 count: 0,
@@ -1437,7 +1365,7 @@ sap.ui.define([
                     from: documentNumber,
                     to: documentNumber
                 },
-                pagingTop: 100, // Small page size is fine for single document search
+                pagingTop: 100,
                 enableBatchLoading: false,
                 groupByEnabled: true
             });
@@ -1448,10 +1376,6 @@ sap.ui.define([
             this._loadData(false, 0);
         },
 
-        /**
-         * Handles the search event on the table, filtering the results based on the query.
-         * @param {sap.ui.base.Event} event The search event.
-         */
         onTableSearch: function (event) {
             var query = event.getParameter("query") || event.getParameter("newValue");
             var table = this.byId("gstTaxTable");
@@ -1463,7 +1387,6 @@ sap.ui.define([
                     var searchFields = [
                         "CompanyCode", "AccountingDocument", "FiscalYear", "Customer", "CustomerName",
                         "BPTaxNumber", "IN_GSTPlaceOfSupply", "Region",
-                        // NEW SEARCHABLE FIELDS with correct names:
                         "LedgerGLLineItem", "AccountingDocumentType_1", "AccountingDocumentTypeName_1",
                         "ReversalReferenceDocument", "BusinessPlace"
                     ];
@@ -1559,10 +1482,6 @@ sap.ui.define([
             }
         },
 
-        /**
-         * Handles the "Toggle Column" button press to hide or show a column in the table.
-         * @param {sap.ui.base.Event} event The button press event.
-         */
         onToggleColumn: function (event) {
             var button = event.getSource();
             var columnId = button.data("columnId");
@@ -1575,10 +1494,6 @@ sap.ui.define([
             }
         },
 
-        /**
-         * Handles the "Quick Sort" button press to sort the table by a specific property.
-         * @param {sap.ui.base.Event} event The button press event.
-         */
         onQuickSort: function (event) {
             var button = event.getSource();
             var property = button.data("property");
@@ -1594,9 +1509,6 @@ sap.ui.define([
         },
 
         // --- Export Functionality ---
-        /**
-         * Handles the "Export to Excel" button press, exporting all loaded data.
-         */
         onExportToExcel: function () {
             var data = this.getView().getModel("mergedData").getData();
             if (!data.results || data.results.length === 0) {
@@ -1604,79 +1516,84 @@ sap.ui.define([
                 return;
             }
 
+            // Debug columns
+            this.debugExportColumns();
+
             try {
-                var columns = this._createExportColumns();
-                var fileName = `GST_Tax_Report_${(new Date).toISOString().split("T")[0]}.xlsx`;
+                var columns = this._createCompleteExportColumns();
+                console.log(`📤 Exporting ${data.results.length} records with ${columns.length} columns`);
+
+                // Log sample data to verify all fields exist
+                if (data.results.length > 0) {
+                    console.log("🔍 Sample record for export:", JSON.stringify(data.results[0], null, 2));
+                }
+
+                var fileName = `GST_Tax_Report_Complete_${(new Date).toISOString().split("T")[0]}.xlsx`;
                 var exportSettings = {
                     workbook: {
-                        columns: columns
+                        columns: columns,
+                        context: {
+                            title: "GST Tax Report - Complete Data",
+                            sheetName: "All Data"
+                        }
                     },
                     dataSource: data.results,
                     fileName: fileName
                 };
+
                 var spreadsheet = new Spreadsheet(exportSettings);
                 spreadsheet.build()
                     .then(() => {
-                        MessageToast.show(`Exported ${data.results.length} grouped records`);
+                        MessageToast.show(`✅ Exported ${data.results.length} records with ${columns.length} columns`);
                     })
                     .catch(error => {
-                        MessageBox.error("Export failed: " + error.message);
+                        console.error("Export error:", error);
+                        MessageBox.error("Export failed: " + (error.message || "Unknown error"));
                     })
                     .finally(() => {
                         spreadsheet.destroy();
                     });
             } catch (error) {
-                MessageBox.error("Export functionality not available: " + error.message);
+                console.error("Export setup error:", error);
+                MessageBox.error("Export functionality error: " + error.message);
             }
         },
-        /**
-         * Creates complete column definitions for detailed export
-         * @returns {Object[]} An array of all available column objects
-         */
+
         _createCompleteExportColumns: function () {
             return [
-                // Basic Document Info
                 { label: "Company Code", property: "CompanyCode", type: "string" },
-                { label: "Fiscal Year", property: "FiscalYear", type: "string" },
                 { label: "Accounting Document", property: "AccountingDocument", type: "string" },
-                { label: "Document Type", property: "AccountingDocumentType_1", type: "string" },
-                { label: "Document Type Name", property: "AccountingDocumentTypeName_1", type: "string" },
-
-                // Dates
+                { label: "Fiscal Year", property: "FiscalYear", type: "string" },
+                { label: "Ledger", property: "Ledger", type: "string" },
+                { label: "Ledger GL Line Item", property: "LedgerGLLineItem", type: "string" },
                 { label: "Posting Date", property: "PostingDate", type: "date" },
                 { label: "Document Date", property: "DocumentDate", type: "date" },
-
-                // Customer Info
-                { label: "Customer", property: "Customer", type: "string" },
-                { label: "Customer Name", property: "CustomerName", type: "string" },
-
-                // Location & Business Info
-                { label: "Business Place", property: "BusinessPlace", type: "string" },
-                { label: "Region", property: "Region", type: "string" },
-                { label: "GST Number", property: "BPTaxNumber", type: "string" },
-                { label: "Place of Supply", property: "IN_GSTPlaceOfSupply", type: "string" },
-
-                // Financial Data
-                { label: "Taxable Amount", property: "TaxableAmount", type: "number" },
-                { label: "Tax Amount", property: "TotalTaxAmount", type: "number" },
-                { label: "Grand Total", property: "GrandTotal", type: "number" },
-                { label: "Currency", property: "TransactionCurrency", type: "string" },
-
-                // Tax Details
-                { label: "Tax Codes", property: "TaxCodes", type: "string" },
-
-                // Document Status
+                { label: "Accounting Document Type", property: "AccountingDocumentType_1", type: "string" },
+                { label: "Accounting Document Type Name", property: "AccountingDocumentTypeName_1", type: "string" },
+                { label: "Accounting Document Type Name (Alt)", property: "AccountingDocumentTypeName", type: "string" },
                 { label: "Is Reversal", property: "IsReversal", type: "boolean" },
                 { label: "Reversal Reference Document", property: "ReversalReferenceDocument", type: "string" },
+                { label: "Customer", property: "Customer", type: "string" },
+                { label: "Customer Name", property: "CustomerName", type: "string" },
+                { label: "Region", property: "Region", type: "string" },
+                { label: "Business Place", property: "BusinessPlace", type: "string" },
+                { label: "BP Tax Number", property: "BPTaxNumber", type: "string" },
+                { label: "IN GST Place of Supply", property: "IN_GSTPlaceOfSupply", type: "string" },
+                { label: "Taxable Amount", property: "TaxableAmount", type: "number", scale: 2 },
+                { label: "Company Code Currency", property: "CompanyCodeCurrency", type: "string" },
+                { label: "Transaction Currency", property: "TransactionCurrency", type: "string" },
+                { label: "Transaction Type Determination", property: "TransactionTypeDetermination", type: "string" },
+                { label: "Record Count", property: "RecordCount", type: "number" },
+                { label: "Total Tax Amount", property: "TotalTaxAmount", type: "number", scale: 2 },
+                { label: "Total Tax Base Amount", property: "TotalTaxBaseAmount", type: "number", scale: 2 },
+                { label: "Tax Item Count", property: "TaxItemCount", type: "number" },
+                { label: "Grand Total", property: "GrandTotal", type: "number", scale: 2 },
+                { label: "Tax Codes", property: "TaxCodes", type: "string" },
+                { label: "Has GST Data", property: "HasGSTData", type: "boolean" },
                 { label: "Document Status", property: "DocumentStatus", type: "string" },
-                { label: "Compliance Status", property: "ComplianceStatus", type: "string" },
-
+                { label: "Compliance Status", property: "ComplianceStatus", type: "string" }
             ];
         },
-
-        /**
-         * Handles the "Export Current View" button press, exporting only the currently filtered and visible data.
-         */
 
         onExportCurrentView: function () {
             var table = this.byId("gstTaxTable");
@@ -1721,108 +1638,7 @@ sap.ui.define([
             }
         },
 
-        /**
-         * Creates the column definitions for the spreadsheet export.
-         * @returns {Object[]} An array of column objects.
-         */
-        _createExportColumns: function () {
-            return [{
-                label: "Company Code",
-                property: "CompanyCode",
-                type: "string"
-            }, {
-                label: "Fiscal Year",
-                property: "FiscalYear",
-                type: "string"
-            }, {
-                label: "Accounting Document",
-                property: "AccountingDocument",
-                type: "string"
-            }, {
-                label: "Customer",
-                property: "Customer",
-                type: "string"
-            }, {
-                label: "Customer Name",
-                property: "CustomerName",
-                type: "string"
-            }, {
-                label: "Record Count",
-                property: "RecordCount",
-                type: "number"
-            }, {
-                label: "Taxable Amount",
-                property: "TaxableAmount",
-                type: "number"
-            }, {
-                label: "Tax Amount",
-                property: "TotalTaxAmount",
-                type: "number"
-            }, {
-                label: "Tax Base Amount",
-                property: "TotalTaxBaseAmount",
-                type: "number"
-            }, {
-                label: "Grand Total",
-                property: "GrandTotal",
-                type: "number"
-            }, {
-                label: "Currency",
-                property: "TransactionCurrency",
-                type: "string"
-            }, {
-                label: "GST Number",
-                property: "BPTaxNumber",
-                type: "string"
-            }, {
-                label: "Place of Supply",
-                property: "IN_GSTPlaceOfSupply",
-                type: "string"
-            }, {
-                label: "Region",
-                property: "Region",
-                type: "string"
-            }, {
-                label: "Posting Date",
-                property: "PostingDate",
-                type: "date"
-            },
-            // NEW EXPORT COLUMNS with correct field names:
-            {
-                label: "GL Line Item",
-                property: "LedgerGLLineItem",
-                type: "string"
-            }, {
-                label: "Document Type",
-                property: "AccountingDocumentType_1",
-                type: "string"
-            }, {
-                label: "Document Type Name",
-                property: "AccountingDocumentTypeName_1",
-                type: "string"
-            }, {
-                label: "Document Date",
-                property: "DocumentDate",
-                type: "date"
-            }, {
-                label: "Reversal Reference Document",
-                property: "ReversalReferenceDocument",
-                type: "string"
-            }, {
-                label: "Is Reversal",
-                property: "IsReversal",
-                type: "boolean"
-            }, {
-                label: "Business Place",
-                property: "BusinessPlace",
-                type: "string"
-            }];
-        },
-
         // --- Summary and Status Helpers ---
-        /**
-         * Handles the "Show Summary" button press, displaying key report totals and metrics.
-         */
         onShowSummary: function () {
             var data = this.getView().getModel("mergedData").getData();
             if (!data.results || data.results.length === 0) {
@@ -1839,8 +1655,6 @@ sap.ui.define([
 
             var uniqueCompanyCodes = new Set(data.results.map(item => item.CompanyCode)).size;
             var uniqueFiscalYears = new Set(data.results.map(item => item.FiscalYear)).size;
-
-            // NEW STATISTICS for the new fields:
             var uniqueDocumentTypes = new Set(data.results.map(item => item.AccountingDocumentType_1).filter(Boolean)).size;
             var reversalDocuments = data.results.filter(item => item.IsReversal === true).length;
             var normalDocuments = documentGroups - reversalDocuments;
@@ -1874,14 +1688,6 @@ sap.ui.define([
             });
         },
 
-
-        /**
-         * Sets the loading state of the app, including progress and current operation.
-         * @param {boolean} isLoading - Whether the app is in a loading state.
-         * @param {string} operation - The current operation being performed.
-         * @param {number} currentStep - The current step in a multi-step process.
-         * @param {number} totalSteps - The total number of steps.
-         */
         _setLoading: function (isLoading, operation, currentStep, totalSteps) {
             this.getView().getModel("loadingState").setData({
                 loading: isLoading,
@@ -1892,12 +1698,7 @@ sap.ui.define([
             });
         },
 
-        // --- Validation, Error Handling, & Formatting ---
-
-        /**
-         * Handles data loading errors, providing user-friendly messages.
-         * @param {Object} error - The error object.
-         */
+        // --- Error Handling & Formatting ---
         _handleLoadError: function (error) {
             console.error("❌ Data load error:", error);
             this._setLoading(false);
@@ -1908,20 +1709,11 @@ sap.ui.define([
             }
         },
 
-        /**
-         * Checks if an error is likely due to a connectivity issue.
-         * @param {Object} error - The error object.
-         * @returns {boolean} True if it's a connectivity error, otherwise false.
-         */
         _isConnectivityError: function (error) {
             var message = (error.message || error.toString()).toLowerCase();
             return message.includes("failed to fetch") || message.includes("cors") || message.includes("network") || error.statusCode === 0;
         },
 
-        /**
-         * Shows a detailed error message and help for connectivity issues.
-         * @param {Object} error - The error object.
-         */
         _showConnectivityHelp: function (error) {
             MessageBox.error("Connectivity Issue Detected\n\n" +
                 "Unable to connect to SAP services. This could be due to:\n" +
@@ -1935,23 +1727,12 @@ sap.ui.define([
             });
         },
 
-        /**
-         * Determines the document status (e.g., Active, Reversed).
-         * @param {Object} item The document data.
-         * @returns {string} The document status.
-         */
         _determineDocumentStatus: function (item) {
             if (item.IsReversal === true) return "Reversed";
             if (item.ReversalReferenceDocument) return "Has Reversal";
             return "Active";
         },
 
-        /**
-         * Determines the compliance status based on missing data.
-         * @param {Object} eoItem The EO document data.
-         * @param {Object[]} gstItems The associated GST data.
-         * @returns {string} The compliance status.
-         */
         _determineComplianceStatus: function (eoItem, gstItems) {
             var issues = [];
             if (!eoItem.BPTaxNumber) issues.push("Missing GST Number");
@@ -1962,11 +1743,6 @@ sap.ui.define([
             return issues.length === 0 ? "Compliant" : issues.join(", ");
         },
 
-        /**
-         * Formats a number with Indian locale and two decimal places.
-         * @param {string|number} value The number to format.
-         * @returns {string} The formatted number.
-         */
         formatNumber: function (value) {
             if (!value && value !== 0) return "0.00";
             var parsedValue = Math.abs(parseFloat(value));
@@ -1976,6 +1752,7 @@ sap.ui.define([
                 maximumFractionDigits: 2
             }).format(parsedValue);
         },
+
         formatGLLineItem: function (sLineItem) {
             if (!sLineItem) return "";
             return `Line ${sLineItem}`;
@@ -1995,16 +1772,10 @@ sap.ui.define([
             return sBusinessPlace || "Not Specified";
         },
 
-        // Enhanced boolean formatter:
         formatBoolean: function (bValue) {
             return bValue === true ? "Yes" : "No";
         },
 
-        /**
-         * Formats a number simply to two decimal places.
-         * @param {string|number} value The number to format.
-         * @returns {number} The formatted number.
-         */
         formatCurrencySimple: function (value) {
             if (!value && value !== 0) return 0;
             var parsedValue = Math.abs(parseFloat(value));
@@ -2012,11 +1783,6 @@ sap.ui.define([
             return Math.round(parsedValue * 100) / 100;
         },
 
-        /**
-         * Formats a date object or string into a locale-specific date string.
-         * @param {Date|string} date The date to format.
-         * @returns {string} The formatted date string.
-         */
         formatDate: function (date) {
             if (!date) return "";
             if (typeof date === "string" && date.includes("/Date(")) {
@@ -2025,13 +1791,7 @@ sap.ui.define([
             }
             return new Date(date).toLocaleDateString();
         },
-        /**
-         * Consolidated formatter for different data types
-         * @param {any} value - Value to format
-         * @param {string} type - Format type: "number", "currency", "boolean", "date"
-         * @param {Object} options - Additional formatting options
-         * @returns {string} Formatted value
-         */
+
         formatValue: function (value, type, options = {}) {
             if (!value && value !== 0 && value !== false) return options.defaultValue || "";
 
@@ -2070,6 +1830,135 @@ sap.ui.define([
                 default:
                     return value.toString();
             }
+        },
+
+        // Document Range Search Methods
+        onSearchDocumentRange: function () {
+            if (!this._oDocumentRangeDialog) {
+                this._oDocumentRangeDialog = new sap.m.Dialog({
+                    title: "Set Document Range",
+                    type: "Message",
+                    content: [
+                        new sap.m.VBox({
+                            items: [
+                                new sap.m.Label({ text: "From Document Number:" }),
+                                new sap.m.Input({
+                                    id: "rangeFromDocument",
+                                    placeholder: "e.g., 1000000001 or 1",
+                                    maxLength: 12,
+                                    width: "300px",
+                                    type: "Number"
+                                }).addStyleClass("sapUiSmallMarginTop"),
+
+                                new sap.m.Label({ text: "To Document Number:" }).addStyleClass("sapUiMediumMarginTop"),
+                                new sap.m.Input({
+                                    id: "rangeToDocument",
+                                    placeholder: "e.g., 1000000100 or 100",
+                                    maxLength: 12,
+                                    width: "300px",
+                                    type: "Number"
+                                }).addStyleClass("sapUiSmallMarginTop"),
+
+                                new sap.m.FormattedText({
+                                    htmlText: "<p><strong>Tips:</strong></p>" +
+                                        "<ul>" +
+                                        "<li>Leave 'To' empty to search from a document onwards</li>" +
+                                        "<li>Leave 'From' empty to search up to a document</li>" +
+                                        "<li>Use same number in both fields for exact match</li>" +
+                                        "<li>System handles different number formats automatically</li>" +
+                                        "</ul>"
+                                }).addStyleClass("sapUiMediumMarginTop")
+                            ]
+                        }).addStyleClass("sapUiMediumMargin")
+                    ],
+                    buttons: [
+                        new sap.m.Button({
+                            text: "Apply Range",
+                            type: "Emphasized",
+                            press: this._applyDocumentRange.bind(this)
+                        }),
+                        new sap.m.Button({
+                            text: "Clear Range",
+                            press: this._clearDialogRange.bind(this)
+                        }),
+                        new sap.m.Button({
+                            text: "Cancel",
+                            press: () => this._oDocumentRangeDialog.close()
+                        })
+                    ]
+                });
+                this.getView().addDependent(this._oDocumentRangeDialog);
+            }
+
+            var currentRange = this.getView().getModel("filterData").getProperty("/accountingDocumentRange");
+            if (currentRange) {
+                sap.ui.getCore().byId("rangeFromDocument").setValue(currentRange.from || "");
+                sap.ui.getCore().byId("rangeToDocument").setValue(currentRange.to || "");
+            }
+
+            this._oDocumentRangeDialog.open();
+        },
+
+        _applyDocumentRange: function () {
+            var fromDoc = sap.ui.getCore().byId("rangeFromDocument").getValue().trim();
+            var toDoc = sap.ui.getCore().byId("rangeToDocument").getValue().trim();
+
+            var errors = this._validateDocumentRange({ from: fromDoc, to: toDoc });
+            if (errors.length > 0) {
+                MessageBox.error("Validation errors:\n" + errors.join("\n"));
+                return;
+            }
+
+            if (!fromDoc && !toDoc) {
+                MessageBox.error("Please enter at least one document number");
+                return;
+            }
+
+            this.getView().getModel("filterData").setProperty("/accountingDocumentRange/from", fromDoc);
+            this.getView().getModel("filterData").setProperty("/accountingDocumentRange/to", toDoc);
+
+            this._oDocumentRangeDialog.close();
+            MessageToast.show(`Document range set: ${fromDoc || "Start"} to ${toDoc || "End"}`);
+
+            setTimeout(() => {
+                this._loadData(false, 0);
+            }, 500);
+        },
+
+        _clearDialogRange: function () {
+            sap.ui.getCore().byId("rangeFromDocument").setValue("");
+            sap.ui.getCore().byId("rangeToDocument").setValue("");
+            this.getView().getModel("filterData").setProperty("/accountingDocumentRange/from", "");
+            this.getView().getModel("filterData").setProperty("/accountingDocumentRange/to", "");
+            MessageToast.show("Document range cleared");
+        },
+
+        debugDocumentCalculation: function (documentNumber) {
+            console.group(`🔬 Debug Calculation for Document: ${documentNumber}`);
+
+            var data = this.getView().getModel("mergedData").getData();
+            var document = data.results.find(doc => doc.AccountingDocument === documentNumber);
+
+            if (!document) {
+                console.log("❌ Document not found in current results");
+                console.groupEnd();
+                return;
+            }
+
+            console.log("📊 Document Summary:", {
+                accountingDocument: document.AccountingDocument,
+                companyCode: document.CompanyCode,
+                fiscalYear: document.FiscalYear,
+                recordCount: document.RecordCount,
+                taxableAmount: document.TaxableAmount,
+                totalTaxAmount: document.TotalTaxAmount,
+                totalTaxBaseAmount: document.TotalTaxBaseAmount,
+                grandTotal: document.GrandTotal,
+                taxItemCount: document.TaxItemCount,
+                hasGSTData: document.HasGSTData
+            });
+
+            console.groupEnd();
         }
     });
 });

@@ -213,7 +213,7 @@ sap.ui.define([
 
             // Customer filter
             if (oFilterData.customer && oFilterData.customer.trim()) {
-                addFilterIfCapable("CustomerFullName_1", FilterOperator.Contains, oFilterData.customer.trim(), "customer");
+                addFilterIfCapable("CustomerFullName", FilterOperator.Contains, oFilterData.customer.trim(), "customer");
             }
 
             // Region filter - handle multiple regions
@@ -280,7 +280,7 @@ sap.ui.define([
                 "Product", "BillingDocumentItemText",
                 "TotalNetAmount", "TransactionCurrency",
                 "BillingQuantity", "BillingQuantityUnit",
-                "CustomerFullName_1", "PayerParty_1", "Region",
+                "CustomerFullName", "PayerParty_1", "Region",
                 "GLAccount", "TaxCode", "ProfitCenter",
                 "BillToParty", "Plant", "Division"
             ];
@@ -288,7 +288,7 @@ sap.ui.define([
             // Add e-invoice fields if available
             const eInvoiceFields = [
                 "IN_EDocEInvcEWbillNmbr", "IN_EDocEWbillStatus", "IN_EDocEInvcEWbillValidityDate",
-                "PurchaseOrderByShipToParty"
+                "PurchaseOrderByBusinessPartnerName1"
             ];
 
             // Add condition type fields if metadata shows they're available
@@ -378,7 +378,7 @@ sap.ui.define([
                 if (record.BillingDocument) uniqueStats.billingDocs.add(record.BillingDocument);
                 if (record.GLAccount) uniqueStats.glAccounts.add(record.GLAccount);
                 if (record.TaxCode) uniqueStats.taxCodes.add(record.TaxCode);
-                if (record.CustomerFullName_1) uniqueStats.customers.add(record.CustomerFullName_1);
+                if (record.CustomerFullName) uniqueStats.customers.add(record.CustomerFullName);
                 if (record.Product) uniqueStats.products.add(record.Product);
             });
 
@@ -445,9 +445,9 @@ sap.ui.define([
                         BillingDocumentType: record.BillingDocumentType,
                         Product: record.Product,
                         ProductDescription: record.BillingDocumentItemText || record.Product,
-                        Customer: record.CustomerFullName_1,
+                        Customer: record.CustomerFullName,
                         CustomerNumber: record.PayerParty_1,
-                        CustomerDisplay: record.CustomerFullName_1 || record.PayerParty_1 || "Unknown",
+                        CustomerDisplay: record.CustomerFullName || record.PayerParty_1 || "Unknown",
                         Region: record.Region,
                         TransactionCurrency: record.TransactionCurrency || "INR",
                         ProfitCenter: record.ProfitCenter,
@@ -458,7 +458,7 @@ sap.ui.define([
                         // E-Invoice fields
                         IN_EDocEWbillStatus: record.IN_EDocEWbillStatus,
                         IN_EDocEInvcEWbillNmbr: record.IN_EDocEInvcEWbillNmbr,
-                        PurchaseOrderByShipToParty: record.PurchaseOrderByShipToParty,
+                        PurchaseOrderByBusinessPartnerName1: record.PurchaseOrderByBusinessPartnerName1,
 
                         // Collections for multiple values
                         GLAccounts: new Map(),
@@ -500,7 +500,7 @@ sap.ui.define([
                 group.DetailRecords.push({
                     ...record,
                     OriginalIndex: index,
-                    CustomerDisplay: record.CustomerFullName_1 || record.PayerParty_1 || "Unknown",
+                    CustomerDisplay: record.CustomerFullName || record.PayerParty_1 || "Unknown",
                     ProductDescription: record.BillingDocumentItemText || record.Product || ""
                 });
 
@@ -614,9 +614,9 @@ sap.ui.define([
                         BillingDocumentType: record.BillingDocumentType || "",
                         Product: record.Product || "",
                         ProductDescription: record.BillingDocumentItemText || "",
-                        Customer: record.CustomerFullName_1 || "",
+                        Customer: record.CustomerFullName || "",
                         CustomerNumber: record.PayerParty_1 || "",
-                        CustomerDisplay: record.CustomerFullName_1 || record.PayerParty_1 || "Unknown",
+                        CustomerDisplay: record.CustomerFullName || record.PayerParty_1 || "Unknown",
                         Region: record.Region || "",
                         TransactionCurrency: record.TransactionCurrency || "INR",
                         ProfitCenter: record.ProfitCenter || "",
@@ -646,7 +646,7 @@ sap.ui.define([
                 group.DetailRecords.push({
                     ...record,
                     OriginalIndex: index,
-                    CustomerDisplay: record.CustomerFullName_1 || record.PayerParty_1 || "Unknown",
+                    CustomerDisplay: record.CustomerFullName || record.PayerParty_1 || "Unknown",
                     ProductDescription: record.BillingDocumentItemText || record.Product || ""
                 });
 
@@ -724,7 +724,7 @@ sap.ui.define([
                 if (!tempGroupMap.has(groupKey)) {
                     tempGroupMap.set(groupKey, {
                         ...record,
-                        CustomerDisplay: record.CustomerFullName_1 || record.PayerParty_1 || "Unknown",
+                        CustomerDisplay: record.CustomerFullName || record.PayerParty_1 || "Unknown",
                         ProductDescription: record.BillingDocumentItemText || record.Product || "",
                         // Initialize condition type columns
                         PPR0: 0, ZDV2: 0, JOIG: 0, JOCG: 0, JOSG: 0, DRV1: 0, ZTCS: 0, ZDV4: 0,
@@ -895,7 +895,7 @@ sap.ui.define([
                             BillingDate: this._formatDateForExport(record.BillingDocumentDate),
                             Product: record.Product,
                             ProductDescription: record.BillingDocumentItemText,
-                            Customer: record.CustomerFullName_1,
+                            Customer: record.CustomerFullName,
                             CustomerNumber: record.PayerParty_1,
                             Region: record.Region,
                             GLAccount: record.GLAccount,
@@ -926,7 +926,7 @@ sap.ui.define([
                             Division: record.Division,
                             EWayBillNumber: record.IN_EDocEInvcEWbillNmbr,
                             EWayBillStatus: record.IN_EDocEWbillStatus,
-                            CustomerPO: record.PurchaseOrderByShipToParty,
+                            CustomerPO: record.PurchaseOrderByBusinessPartnerName1,
 
                             // Sales Order Text fields (if loaded)
                             WarehouseCode: group.ZXT1 || record.ZXT1,
