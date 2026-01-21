@@ -69,11 +69,20 @@
                         <Button
                             id="enterpriseExportBtn"
                             icon="sap-icon://excel-attachment"
-                            text="Export"
-                            tooltip="Export to Excel"
+                            text="{= ${salesData>/count} > 0 ? 'Export (' + ${salesData>/count} + ')' : 'Export'}"
+                            tooltip="{= ${pagination>/hasMore} ? 'Export current data (more available - ' + (${pagination>/totalRecords} - ${pagination>/rawServerPosition}) + ' raw records remaining)' : 'Export all ' + ${salesData>/count} + ' records'}"
                             type="Accept"
                             press="onExportToExcel"
                             enabled="{= ${salesData>/count} > 0}"
+                            class="sapUiTinyMarginEnd"
+                        />
+                        <Button
+                            visible="{= ${pagination>/hasMore} === true &amp;&amp; ${salesData>/count} > 0 }"
+                            icon="sap-icon://warning"
+                            text="{= (${pagination>/totalRecords} - ${pagination>/rawServerPosition}) + ' more available'}"
+                            type="Attention"
+                            press="onLoadAllRemaining"
+                            tooltip="Click to load all remaining data before export"
                             class="sapUiTinyMarginEnd"
                         />
                         <MenuButton
@@ -161,7 +170,7 @@
                                     visible="{= ${filterData>/dateSelectionType} === 'range'}"
                                 >
                                     <Label
-                                        text="Date Range - Creation Date (From - To)"
+                                        text="Date Range - Billing Date (From - To)"
                                         required="true"
                                         design="Bold"
                                     />
@@ -180,7 +189,7 @@
                                     visible="{= ${filterData>/dateSelectionType} === 'single'}"
                                 >
                                     <Label
-                                        text="Select Creation Date"
+                                        text="Select Billing Date"
                                         required="true"
                                         design="Bold"
                                     />
@@ -409,6 +418,7 @@
                         </content>
                     </Panel>
 
+                    <!-- Loading Progress Panel -->
                     <Panel
                         id="enterpriseProgressPanel"
                         visible="{loadingState>/loading}"
@@ -423,32 +433,99 @@
                                     width="100%"
                                     class="sapUiMediumMarginBottom"
                                 />
-                                <Text
-                                    text="Progress: {loadingState>/currentStep} of {loadingState>/totalSteps} steps ({loadingState>/progress}%)"
-                                    class="sapUiSmallText"
-                                />
+                                <HBox
+                                    justifyContent="SpaceBetween"
+                                    class="sapUiTinyMarginTop"
+                                >
+                                    <Text
+                                        text="Progress: {loadingState>/currentStep} of {loadingState>/totalSteps} steps ({loadingState>/progress}%)"
+                                        class="sapUiSmallText"
+                                    />
+                                    <Text
+                                        text="{= ${pagination>/loadedRecords} > 0 ? ${pagination>/loadedRecords} + ' records loaded' : ''}"
+                                        class="sapUiSmallText sapThemeHighlight-asColor"
+                                    />
+                                </HBox>
                             </VBox>
                         </content>
                     </Panel>
+
+                    <!-- Data Loading Info Message -->
+                    <MessageStrip
+                        visible="{= ${pagination>/hasMore} === true &amp;&amp; ${pagination>/loadedRecords} > 0 }"
+                        text="{= 'Showing first ' + ${pagination>/loadedRecords} + ' records. ' + (${pagination>/totalRecords} - ${pagination>/loadedRecords}) + ' more available. Click Load More to continue.'}"
+                        type="Information"
+                        showIcon="true"
+                        showCloseButton="false"
+                        class="sapUiMediumMargin"
+                    >
+                        <link>
+                            <Link
+                                text="Load More Records"
+                                press="onLoadMoreData"
+                            />
+                        </link>
+                    </MessageStrip>
 
                     <VBox
                         class="sapUiMediumMargin"
                         height="100%"
                     >
+                        <!-- Enhanced Table Toolbar with Pagination Status -->
                         <OverflowToolbar class="enterpriseTableHeader">
                             <Title
                                 text="Sales Register Data"
                                 level="H3"
                             />
                             <ToolbarSpacer />
+
+                            <!-- Pagination Status Indicator -->
+                            <HBox
+                                alignItems="Center"
+                                visible="{= ${salesData>/count} > 0 }"
+                                class="sapUiTinyMarginEnd"
+                            >
+                                <ObjectStatus
+                                    text="{= ${pagination>/loadedRecords} + ' of ' + (${pagination>/totalRecords} > 0 ? ${pagination>/totalRecords} : '?') + ' records'}"
+                                    state="{= ${pagination>/hasMore} ? 'Warning' : 'Success'}"
+                                    icon="{= ${pagination>/hasMore} ? 'sap-icon://down' : 'sap-icon://accept'}"
+                                    class="sapUiTinyMarginEnd"
+                                />
+                            </HBox>
+
+                            <!-- Load More Button -->
                             <Button
                                 visible="{pagination>/hasMore}"
-                                text="{= 'Load Next ' + ${pagination>/pageSize} }"
-                                icon="sap-icon://add"
-                                type="Ghost"
+                                text="{= 'Load Next Batch (' + ${pagination>/pageSize} + ')'}"
+                                icon="sap-icon://download"
+                                type="Emphasized"
                                 press="onLoadMoreData"
+                                tooltip="{= 'Load next 10,000 records. Currently: ' + ${pagination>/loadedRecords} + '/' + ${pagination>/totalRecords}}"
                                 class="sapUiTinyMarginEnd"
                             />
+
+                            <!-- All Data Loaded Indicator -->
+                            <Button
+                                visible="{= ${pagination>/hasMore} === false &amp;&amp; ${salesData>/count} > 0 &amp;&amp; ${pagination>/loadedRecords} > 0 }"
+                                text="✓ All Data Loaded"
+                                icon="sap-icon://complete"
+                                type="Success"
+                                enabled="false"
+                                tooltip="{= 'All ' + ${pagination>/loadedRecords} + ' records loaded successfully'}"
+                                class="sapUiTinyMarginEnd"
+                            />
+
+                            <!-- Optional: Load All Remaining Button (only shows if < 50K remaining) -->
+                            <Button
+                                visible="{= ${pagination>/hasMore} === true &amp;&amp; ${pagination>/totalRecords} > 0 &amp;&amp; (${pagination>/totalRecords} - ${pagination>/loadedRecords}) &lt; 50000 }"
+                                text="Load All Remaining"
+                                icon="sap-icon://download-from-cloud"
+                                type="Ghost"
+                                press="onLoadAllRemaining"
+                                tooltip="{= 'Load all remaining ' + (${pagination>/totalRecords} - ${pagination>/loadedRecords}) + ' records at once'}"
+                                class="sapUiTinyMarginEnd"
+                            />
+
                             <SearchField
                                 width="300px"
                                 placeholder="Search..."
@@ -499,7 +576,9 @@
                                 >
                                     <Label text="Arya DTR Invoice" />
                                     <table:template>
-                                        <Text text="{salesData>AssignmentReference}" />
+                                        <Text
+                                            text="{salesData>AssignmentReference}"
+                                        />
                                     </table:template>
                                 </table:Column>
 
@@ -541,7 +620,9 @@
                                 >
                                     <Label text="Customer Name (Sold To)" />
                                     <table:template>
-                                        <Text text="{salesData>CustomerDisplay}" />
+                                        <Text
+                                            text="{salesData>CustomerDisplay}"
+                                        />
                                     </table:template>
                                 </table:Column>
 
@@ -554,7 +635,9 @@
                                 >
                                     <Label text="Customer State" />
                                     <table:template>
-                                        <Text text="{salesData>CustomerState}" />
+                                        <Text
+                                            text="{salesData>CustomerState}"
+                                        />
                                     </table:template>
                                 </table:Column>
 
@@ -567,7 +650,9 @@
                                 >
                                     <Label text="Customer Name (Ship To)" />
                                     <table:template>
-                                        <Text text="{salesData>ShipToDisplay}" />
+                                        <Text
+                                            text="{salesData>ShipToDisplay}"
+                                        />
                                     </table:template>
                                 </table:Column>
 
@@ -580,7 +665,9 @@
                                 >
                                     <Label text="Customer GSTIN" />
                                     <table:template>
-                                        <Text text="{salesData>CustomerGSTIN}" />
+                                        <Text
+                                            text="{salesData>CustomerGSTIN}"
+                                        />
                                     </table:template>
                                 </table:Column>
 
@@ -593,7 +680,9 @@
                                 >
                                     <Label text="Terms of Payment" />
                                     <table:template>
-                                        <Text text="{salesData>CustomerPaymentTerms}" />
+                                        <Text
+                                            text="{salesData>CustomerPaymentTerms}"
+                                        />
                                     </table:template>
                                 </table:Column>
 
@@ -679,7 +768,9 @@
                                 >
                                     <Label text="Customer Code" />
                                     <table:template>
-                                        <Text text="{salesData>CustomerNumber}" />
+                                        <Text
+                                            text="{salesData>CustomerNumber}"
+                                        />
                                     </table:template>
                                 </table:Column>
 
@@ -692,7 +783,9 @@
                                 >
                                     <Label text="Head Office" />
                                     <table:template>
-                                        <Text text="{salesData>CustomerHeadOffice}" />
+                                        <Text
+                                            text="{salesData>CustomerHeadOffice}"
+                                        />
                                     </table:template>
                                 </table:Column>
 
@@ -705,7 +798,9 @@
                                 >
                                     <Label text="Customer Group 1" />
                                     <table:template>
-                                        <Text text="{salesData>CustomerGroup1}" />
+                                        <Text
+                                            text="{salesData>CustomerGroup1}"
+                                        />
                                     </table:template>
                                 </table:Column>
 
@@ -718,7 +813,9 @@
                                 >
                                     <Label text="Customer Group 2" />
                                     <table:template>
-                                        <Text text="{salesData>CustomerGroup2}" />
+                                        <Text
+                                            text="{salesData>CustomerGroup2}"
+                                        />
                                     </table:template>
                                 </table:Column>
 
@@ -731,7 +828,9 @@
                                 >
                                     <Label text="Customer Group 3" />
                                     <table:template>
-                                        <Text text="{salesData>CustomerGroup3}" />
+                                        <Text
+                                            text="{salesData>CustomerGroup3}"
+                                        />
                                     </table:template>
                                 </table:Column>
 
@@ -744,7 +843,9 @@
                                 >
                                     <Label text="Customer Group 4" />
                                     <table:template>
-                                        <Text text="{salesData>CustomerGroup4}" />
+                                        <Text
+                                            text="{salesData>CustomerGroup4}"
+                                        />
                                     </table:template>
                                 </table:Column>
 
@@ -757,7 +858,9 @@
                                 >
                                     <Label text="Customer Group 5" />
                                     <table:template>
-                                        <Text text="{salesData>CustomerGroup5}" />
+                                        <Text
+                                            text="{salesData>CustomerGroup5}"
+                                        />
                                     </table:template>
                                 </table:Column>
 
@@ -800,7 +903,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 24. Distribution Channel -->
+                                <!-- 25. Distribution Channel -->
                                 <table:Column
                                     id="distChannelCol"
                                     width="12rem"
@@ -809,11 +912,13 @@
                                 >
                                     <Label text="Distribution Channel" />
                                     <table:template>
-                                        <Text text="{salesData>DistributionChannel}" />
+                                        <Text
+                                            text="{salesData>DistributionChannel}"
+                                        />
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 25. GL Code -->
+                                <!-- 26. GL Code -->
                                 <table:Column
                                     id="glCodeCol"
                                     width="11rem"
@@ -826,7 +931,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 26. SAC/HSN Code -->
+                                <!-- 27. SAC/HSN Code -->
                                 <table:Column
                                     id="controlCodeCol"
                                     width="12rem"
@@ -839,7 +944,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 27. Material Code -->
+                                <!-- 28. Material Code -->
                                 <table:Column
                                     id="materialCodeCol"
                                     width="12rem"
@@ -852,7 +957,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 28. Material Description -->
+                                <!-- 29. Material Description -->
                                 <table:Column
                                     id="materialDescCol"
                                     width="20rem"
@@ -865,7 +970,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 29. PAN No. -->
+                                <!-- 30. PAN No. -->
                                 <table:Column
                                     id="panCol"
                                     width="13rem"
@@ -878,7 +983,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 30. Taxable Amount -->
+                                <!-- 31. Taxable Amount -->
                                 <table:Column
                                     id="taxableAmountCol"
                                     width="13rem"
@@ -894,7 +999,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 31. Discount -->
+                                <!-- 32. Discount -->
                                 <table:Column
                                     id="discountCol"
                                     width="11rem"
@@ -910,7 +1015,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 32. Additional Charges -->
+                                <!-- 33. Additional Charges -->
                                 <table:Column
                                     id="addChargesCol"
                                     width="13rem"
@@ -926,7 +1031,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 33. IGST -->
+                                <!-- 34. IGST -->
                                 <table:Column
                                     id="igstCol"
                                     width="11rem"
@@ -942,7 +1047,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 34. CGST -->
+                                <!-- 35. CGST -->
                                 <table:Column
                                     id="cgstCol"
                                     width="11rem"
@@ -958,7 +1063,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 35. SGST -->
+                                <!-- 36. SGST -->
                                 <table:Column
                                     id="sgstCol"
                                     width="11rem"
@@ -974,7 +1079,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 36. Invoice Amount -->
+                                <!-- 37. Invoice Amount -->
                                 <table:Column
                                     id="invoiceAmountCol"
                                     width="13rem"
@@ -992,7 +1097,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 37. Profit Centre -->
+                                <!-- 38. Profit Centre -->
                                 <table:Column
                                     id="profitCenterCol"
                                     width="12rem"
@@ -1005,7 +1110,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 38. Warehouse Code -->
+                                <!-- 39. Warehouse Code -->
                                 <table:Column
                                     id="warehouseCodeCol"
                                     width="13rem"
@@ -1018,7 +1123,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 39. Warehouse State -->
+                                <!-- 40. Warehouse State -->
                                 <table:Column
                                     id="warehouseStateCol"
                                     width="13rem"
@@ -1031,7 +1136,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 40. Warehouse Location -->
+                                <!-- 41. Warehouse Location -->
                                 <table:Column
                                     id="warehouseLocationCol"
                                     width="15rem"
@@ -1044,7 +1149,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 41. Cluster ID -->
+                                <!-- 42. Cluster ID -->
                                 <table:Column
                                     id="clusterIdCol"
                                     width="11rem"
@@ -1057,7 +1162,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 42. Parent Invoice No. -->
+                                <!-- 43. Parent Invoice No. -->
                                 <table:Column
                                     id="parentInvoiceCol"
                                     width="13rem"
@@ -1066,11 +1171,13 @@
                                 >
                                     <Label text="Parent Invoice No." />
                                     <table:template>
-                                        <Text text="{salesData>ParentInvoice}" />
+                                        <Text
+                                            text="{salesData>ParentInvoice}"
+                                        />
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 43. Parent Invoice Date -->
+                                <!-- 44. Parent Invoice Date -->
                                 <table:Column
                                     id="parentInvoiceDateCol"
                                     width="14rem"
@@ -1085,7 +1192,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 44. E-Invoice Status -->
+                                <!-- 45. E-Invoice Status -->
                                 <table:Column
                                     id="eInvoiceStatusCol"
                                     width="13rem"
@@ -1101,7 +1208,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 45. E-Way Bill Status -->
+                                <!-- 46. E-Way Bill Status -->
                                 <table:Column
                                     id="eWayBillStatusCol"
                                     width="13rem"
@@ -1117,7 +1224,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 46. Quantity -->
+                                <!-- 47. Quantity -->
                                 <table:Column
                                     id="quantityCol"
                                     width="10rem"
@@ -1133,7 +1240,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 47. Rate/MT -->
+                                <!-- 48. Rate/MT -->
                                 <table:Column
                                     id="ratePerMTCol"
                                     width="11rem"
@@ -1149,7 +1256,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 48. Delay Charges -->
+                                <!-- 49. Delay Charges -->
                                 <table:Column
                                     id="delayChargesCol"
                                     width="12rem"
@@ -1165,7 +1272,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 49. E-Way Bill No. -->
+                                <!-- 50. E-Way Bill No. -->
                                 <table:Column
                                     id="ewayBillCol"
                                     width="13rem"
@@ -1178,7 +1285,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 50. E-Way Bill Date -->
+                                <!-- 51. E-Way Bill Date -->
                                 <table:Column
                                     id="ewayBillDateCol"
                                     width="13rem"
@@ -1193,7 +1300,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 51. E-Invoice Date -->
+                                <!-- 52. E-Invoice Date -->
                                 <table:Column
                                     id="eInvoiceDateCol"
                                     width="13rem"
@@ -1208,7 +1315,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 52. TCS -->
+                                <!-- 53. TCS -->
                                 <table:Column
                                     id="tcsCol"
                                     width="11rem"
@@ -1224,7 +1331,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 53. IRN -->
+                                <!-- 54. IRN -->
                                 <table:Column
                                     id="irnCol"
                                     width="20rem"
@@ -1240,7 +1347,7 @@
                                     </table:template>
                                 </table:Column>
 
-                                <!-- 54. Narration -->
+                                <!-- 55. Narration -->
                                 <table:Column
                                     id="narrationCol"
                                     width="20rem"
@@ -1259,6 +1366,7 @@
                         </table:Table>
                     </VBox>
 
+                    <!-- No Data Illustration -->
                     <IllustratedMessage
                         id="noDataIllustration"
                         visible="{= !${loadingState>/loading} &amp;&amp; ${salesData>/count} === 0}"
@@ -1279,17 +1387,56 @@
                     </IllustratedMessage>
                 </content>
 
+                <!-- Enhanced Footer with Status -->
                 <footer>
                     <OverflowToolbar>
-                        <ToolbarSpacer />
+                        <!-- Left side: Version info -->
                         <Text
                             text="Sales Register Analytics v2.1"
                             class="sapUiSmallText"
                         />
+
                         <ToolbarSpacer />
+
+                        <!-- Center: Loading Progress (visible during load) -->
+                        <HBox
+                            alignItems="Center"
+                            visible="{loadingState>/loading}"
+                        >
+                            <BusyIndicator
+                                size="1rem"
+                                class="sapUiTinyMarginEnd"
+                            />
+                            <Text
+                                text="{loadingState>/currentOperation}"
+                                class="sapUiSmallText sapThemeHighlight-asColor"
+                            />
+                        </HBox>
+
+                        <!-- Center: Loaded Records Status (visible when data loaded) -->
+                        <HBox
+                            alignItems="Center"
+                            visible="{= !${loadingState>/loading} &amp;&amp; ${salesData>/count} > 0 }"
+                        >
+                            <ObjectStatus
+                                text="{= ${pagination>/loadedRecords} + ' records loaded' + (${pagination>/totalRecords} > 0 ? ' of ' + ${pagination>/totalRecords} : '')}"
+                                state="{= ${pagination>/hasMore} ? 'Warning' : 'Success'}"
+                                icon="{= ${pagination>/hasMore} ? 'sap-icon://pending' : 'sap-icon://complete'}"
+                                class="sapUiTinyMarginEnd"
+                            />
+                            <Text
+                                text="{= ${pagination>/hasMore} ? '(' + (${pagination>/totalRecords} - ${pagination>/loadedRecords}) + ' remaining)' : '(complete)'}"
+                                class="sapUiSmallText"
+                            />
+                        </HBox>
+
+                        <ToolbarSpacer />
+
+                        <!-- Right side: Last load time -->
                         <ObjectStatus
                             text="{= ${salesData>/lastLoadTime} ? 'Last load: ' + ${salesData>/lastLoadTime} : 'No data loaded'}"
                             state="Information"
+                            icon="sap-icon://history"
                         />
                     </OverflowToolbar>
                 </footer>
